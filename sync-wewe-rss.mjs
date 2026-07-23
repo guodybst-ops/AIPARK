@@ -29,6 +29,10 @@ async function trpc(name, input) {
   return response?.result?.data;
 }
 
+async function refreshFeed(id) {
+  await trpc('feed.refreshArticles', { mpId: id });
+}
+
 const dashboard = (await requestJson(`${dashboardUrl}/dashboard`)).data;
 const sources = [
   ...(config.ai_accounts || []).map((item) => ({ name: accountName(item), track: 'AI' })),
@@ -66,7 +70,8 @@ for (let index = 0; index < pending.length; index += 1) {
       updateTime: Number(feed.updateTime),
       status: 1,
     });
-    console.log(`ADDED ${source.name} (${index + 1}/${pending.length})`);
+    await refreshFeed(feed.id);
+    console.log(`ADDED_AND_REFRESHED ${source.name} (${index + 1}/${pending.length})`);
   } catch (error) {
     console.log(`FAILED ${source.name}: ${error instanceof Error ? error.message : String(error)}`);
   }
