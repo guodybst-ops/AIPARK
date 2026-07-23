@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aipark-wechat-monitor",
+  "main": "./dist/server/index.js",
+  "compatibility_date": "2026-07-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "no_bundle": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": ["**/*.js", "**/*.mjs"]
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aipark-wechat-monitor-prod",
+      "database_id": "10de6135-26e1-40c1-9622-53522f648ede"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
