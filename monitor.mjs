@@ -237,12 +237,56 @@ async function apiRequest(baseUrl, endpoint, authKey) {
   throw new Error(`API 多次触发限速：${endpoint}`);
 }
 
-async function validateAuth(baseUrl, authKey) {
+function isWeweRss(config) {
+  return config.article_provider === 'wewe-rss';
+}
+
+function weweBaseUrl(config) {
+  return String(process.env.WAM_WEWE_RSS_URL || config.wewe_rss_url || 'http://127.0.0.1:4000').replace(/\/$/, '');
+}
+
+async function weweRequest(config, endpoint) {
+  const response = await fetch(`${weweBaseUrl(config)}${endpoint}`, {
+    headers: { 'User-Agent': 'Obsidian-WeChat-Monitor/1.0' },
+  });
+  if (!response.ok) throw new Error(`WeWe RSS ${response.status} ${response.statusText}`);
+  return response.json();
+}
+
+function wewePublishedAt(item) {
+  const value = item.date_published || item.date_modified || item.published || item.modified;
+  const timestamp = Date.parse(value || '');
+  return Number.isFinite(timestamp) ? Math.floor(timestamp / 1000) : Math.floor(Date.now() / 1000);
+}
+
+function normalizeWeweArticle(item) {
+  const link = item.url || item.external_url || item.id || '';
+  return {
+    aid: String(item.id || link),
+    title: cleanTitle(item.title),
+    digest: String(item.summary || item.content_text || '').slice(0, 500),
+    link,
+    create_time: wewePublishedAt(item),
+    cached_body: String(item.content_html || item.content_text || ''),
+  };
+}
+
+async function validateAuth(baseUrl, authKey, config) {
+  if (isWeweRss(config)) {
+    await weweRequest(config, '/feeds/');
+    return true;
+  }
   const data = await apiRequest(baseUrl, '/api/public/v1/authkey', authKey);
   return data?.code === 0;
 }
 
-async function resolveAccount(baseUrl, source, authKey) {
+async function resolveAccount(baseUrl, source, authKey, config) {
+  if (isWeweRss(config)) {
+    const feeds = await weweRequest(config, '/feeds/');
+    const exact = feeds.find(item => item.name === source.name);
+    if (!exact) throw new Error(`WeWe RSS missing subscription: ${source.name}`);
+    return { fakeid: exact.id, nickname: exact.name };
+  }
   if (source.fakeid) return { fakeid: source.fakeid, nickname: source.name };
   const data = await apiRequest(baseUrl, `/api/public/v1/account?keyword=${encodeURIComponent(source.name)}&begin=0&size=20`, authKey);
   if (data?.base_resp?.ret !== 0) throw new Error(data?.base_resp?.err_msg || '搜索公众号失败');
@@ -254,7 +298,12 @@ async function resolveAccount(baseUrl, source, authKey) {
   throw new Error(`搜索结果不唯一，请填写准确名称。候选：${list.slice(0, 5).map(x => x.nickname).join('、')}`);
 }
 
-async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0) {
+async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
+  if (isWeweRss(config)) {
+    const page = Math.floor(begin / 20) + 1;
+    const data = await weweRequest(config, `/feeds/${encodeURIComponent(fakeid)}.json?limit=20&page=${page}&mode=fulltext`);
+    return (data.items || []).map(normalizeWeweArticle);
+  }
   const data = await apiRequest(baseUrl, `/api/public/v1/article?fakeid=${encodeURIComponent(fakeid)}&begin=${begin}&size=20`, authKey);
   if (data?.base_resp?.ret !== 0) throw new Error(data?.base_resp?.err_msg || '获取文章列表失败');
   return data.articles || [];
@@ -281,17 +330,17 @@ async function fetchYangfanHistory() {
   const config = loadJson(configPath);
   const auth = loadJson(authPath, {});
   const source = { name: '洋帆中心', fakeid: '' };
-  if (!auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请重新运行“首次设置.bat”。');
-  if (!(await validateAuth(config.base_url, auth.auth_key))) throw new Error('认证已过期，请重新运行“首次设置.bat”。');
+  if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请重新运行“首次设置.bat”。');
+  if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请重新运行“首次设置.bat”。');
 
-  const resolved = await resolveAccount(config.base_url, source, auth.auth_key);
+  const resolved = await resolveAccount(config.base_url, source, auth.auth_key, config);
   let begin = 0;
   let discovered = 0;
   let saved = 0;
   const seen = new Set();
   log(`开始获取 ${resolved.nickname || source.name} 的全部历史文章`);
   while (true) {
-    const articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key, begin);
+    const articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key, begin, config);
     if (!articles.length) break;
     for (const article of articles) {
       const key = article.link || article.aid || `${article.title}-${article.create_time}`;
@@ -301,7 +350,7 @@ async function fetchYangfanHistory() {
       const destination = historyDestination(article);
       if (fs.existsSync(destination)) continue;
       let body;
-      try { body = await fetchArticleBody(article.link); }
+      try { body = await fetchArticleBody(article.link, article.cached_body); }
       catch (error) { body = fallbackBody(article, error); }
       fs.mkdirSync(path.dirname(destination), { recursive: true });
       fs.writeFileSync(destination, renderHistoryNote(article, resolved.nickname || source.name, body), 'utf8');
@@ -315,7 +364,11 @@ async function fetchYangfanHistory() {
   log(`洋帆中心历史文章完成：共读取 ${discovered} 篇，新增 ${saved} 篇`);
 }
 
-async function fetchArticleBody(url) {
+async function fetchArticleBody(url, cachedBody = '') {
+  if (cachedBody) {
+    const body = htmlToMarkdown(cachedBody);
+    if (body.length >= 20) return body;
+  }
   const response = await fetch(url, { headers: { Referer: 'https://mp.weixin.qq.com/', Origin: 'https://mp.weixin.qq.com', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' } });
   if (!response.ok) throw new Error(`正文下载失败：${response.status}`);
   const html = await response.text();
@@ -348,6 +401,11 @@ function fallbackBody(article, error) {
 
 async function setup() {
   const config = loadJson(configPath), rules = loadJson(rulesPath);
+  if (isWeweRss(config)) {
+    await validateAuth(config.base_url, '', config);
+    console.log('WeWe RSS 服务连接正常，无需填写 X-Auth-Key。');
+    return;
+  }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const splitList = value => value.split(/[、，,;；]+/).map(x => x.trim()).filter(Boolean);
   const currentAi = (config.ai_accounts || []).map(accountName).filter(x => !isPlaceholder(x));
@@ -368,7 +426,7 @@ async function setup() {
   rl.close();
   if (!authKey) throw new Error('没有输入密钥，设置未修改。');
   process.stdout.write('正在验证密钥…');
-  if (!(await validateAuth(config.base_url, authKey))) throw new Error('密钥无效或已过期，请重新扫码登录。');
+  if (!(await validateAuth(config.base_url, authKey, config))) throw new Error('密钥无效或已过期，请重新扫码登录。');
   saveJson(authPath, { auth_key: authKey, saved_at: new Date().toISOString() });
   console.log('成功。密钥已保存，接下来可运行“立即检查.bat”。');
 }
@@ -384,11 +442,11 @@ async function check() {
     writeStatus({ result: '等待配置', details: ['尚未填写公众号名单，请编辑 sources.json。'] });
     throw new Error('尚未填写公众号名单。');
   }
-  if (!auth.auth_key) {
+  if (!isWeweRss(config) && !auth.auth_key) {
     writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“首次设置.bat”。'] });
     throw new Error('尚未保存 X-Auth-Key。');
   }
-  if (!(await validateAuth(config.base_url, auth.auth_key))) {
+  if (!(await validateAuth(config.base_url, auth.auth_key, config))) {
     writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
     throw new Error('认证已过期，请重新运行“首次设置.bat”。');
   }
@@ -399,15 +457,15 @@ async function check() {
   for (const source of sources) {
     try {
       const cachedId = state.account_ids[source.name];
-      const resolved = await resolveAccount(config.base_url, { ...source, fakeid: source.fakeid || cachedId }, auth.auth_key);
+      const resolved = await resolveAccount(config.base_url, { ...source, fakeid: source.fakeid || cachedId }, auth.auth_key, config);
       state.account_ids[source.name] = resolved.fakeid;
-      const articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key);
+      const articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key, 0, config);
       const candidates = articles.filter(article => article.link && !seen.has(article.link) && Number(article.create_time || article.update_time || 0) * 1000 >= earliest).reverse();
       for (const article of candidates) {
         try {
           let body;
           try {
-            body = await fetchArticleBody(article.link);
+            body = await fetchArticleBody(article.link, article.cached_body);
           } catch (error) {
             body = fallbackBody(article, error);
           }
