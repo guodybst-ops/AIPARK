@@ -1,0 +1,146 @@
+{
+  "base_url": "https://down.mptext.top",
+  "backfill_days": 7,
+  "poll_interval_hours": 2,
+  "ai_accounts": [
+    {
+      "name": "AGI Hunt",
+      "fakeid": "MzA4NzgzMjA4MQ=="
+    },
+    {
+      "name": "Datawhale",
+      "fakeid": ""
+    },
+    {
+      "name": "Draco正在VibeCoding",
+      "fakeid": ""
+    },
+    {
+      "name": "数字生命卡兹克",
+      "fakeid": ""
+    },
+    {
+      "name": "苍何",
+      "fakeid": ""
+    },
+    {
+      "name": "量子位",
+      "fakeid": ""
+    },
+    {
+      "name": "魔搭ModelScope社区",
+      "fakeid": ""
+    }
+  ],
+  "policy_accounts": [
+    {
+      "name": "仓前发布",
+      "fakeid": ""
+    },
+    {
+      "name": "余杭人社发布",
+      "fakeid": ""
+    },
+    {
+      "name": "余杭发布",
+      "fakeid": ""
+    },
+    {
+      "name": "余杭商务投促粮食",
+      "fakeid": ""
+    },
+    {
+      "name": "余杭工信",
+      "fakeid": ""
+    },
+    {
+      "name": "创新余杭",
+      "fakeid": ""
+    },
+    {
+      "name": "创新杭州",
+      "fakeid": ""
+    },
+    {
+      "name": "天天看余杭",
+      "fakeid": ""
+    },
+    {
+      "name": "工信微报",
+      "fakeid": ""
+    },
+    {
+      "name": "快知通高新技术企业服务平台",
+      "fakeid": ""
+    },
+    {
+      "name": "数字健康产业园与健康谷",
+      "fakeid": ""
+    },
+    {
+      "name": "杭企e站",
+      "fakeid": ""
+    },
+    {
+      "name": "杭企之家",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州发布",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州发改发布",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州市余杭区科创园区协会",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州市科技创新创业协会",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州日报",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州正策信息科技有限公司",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州知识产权运营管理有限公司",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州经信",
+      "fakeid": ""
+    },
+    {
+      "name": "杭州良渚新城",
+      "fakeid": ""
+    },
+    {
+      "name": "浙江余杭经济开发区",
+      "fakeid": ""
+    },
+    {
+      "name": "浙江杭州未来科技城",
+      "fakeid": ""
+    },
+    {
+      "name": "浙江海外高层次人才创新园",
+      "fakeid": ""
+    },
+    {
+      "name": "浙江经信",
+      "fakeid": ""
+    },
+    {
+      "name": "良渚生命科技小镇",
+      "fakeid": ""
+    }
+  ],
+  "notes": "name 必须是准确公众号名称。fakeid 首次成功搜索后会自动缓存，无需手填。政策公众号只会入库命中政策/申报/补贴/企业服务等规则的文章。"
+}
