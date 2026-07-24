@@ -143,12 +143,16 @@ async function publishDashboardSnapshot() {
 }
 
 function writeStatus({ result, details = [], counts = {} }) {
+  const config = loadJson(configPath, {});
+  const authNote = isWeweRss(config)
+    ? '当前使用 WeWe RSS 获取公众号文章。请保持 WeWe RSS 本地服务处于运行状态。'
+    : '密钥有效期为扫码登录后的 4 天。若显示“认证过期”，双击 `首次设置.bat` 重新登录并粘贴新密钥。';
   const lines = [
     '# 公众号监测状态', '', `- 最近检查：${nowShanghai()}`, `- 状态：${result}`,
     `- 新增 AI 文章：${counts.ai || 0} 篇`, `- 新增政策文章：${counts.policy || 0} 篇`,
     `- 已过滤：${counts.filtered || 0} 篇`, `- 失败：${counts.failed || 0} 项`, '',
     '## 说明', '', ...(details.length ? details.map(x => `- ${x}`) : ['- 本次运行正常。']), '',
-    '密钥有效期为扫码登录后的 4 天。若显示“认证过期”，双击 `首次设置.bat` 重新登录并粘贴新密钥。', ''
+    authNote, ''
   ];
   fs.writeFileSync(statusPath, lines.join('\n'), 'utf8');
 }
@@ -301,7 +305,9 @@ async function resolveAccount(baseUrl, source, authKey, config) {
 async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
   if (isWeweRss(config)) {
     const page = Math.floor(begin / 20) + 1;
-    const data = await weweRequest(config, `/feeds/${encodeURIComponent(fakeid)}.json?limit=20&page=${page}&mode=fulltext`);
+    // Read the feed index first. Full-text mode may fetch every article body in
+    // the page and fail the entire account when one remote article is unavailable.
+    const data = await weweRequest(config, `/feeds/${encodeURIComponent(fakeid)}.json?limit=20&page=${page}`);
     return (data.items || []).map(normalizeWeweArticle);
   }
   const data = await apiRequest(baseUrl, `/api/public/v1/article?fakeid=${encodeURIComponent(fakeid)}&begin=${begin}&size=20`, authKey);
