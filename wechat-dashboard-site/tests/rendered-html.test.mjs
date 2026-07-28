@@ -29,6 +29,7 @@ test("server-renders the overview without detailed data", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
+  assert.ok(html.length < 200_000, "首页不应在服务端携带完整文章正文");
   assert.match(html, /<title>公众号数据看板<\/title>/);
   assert.match(html, /公众号数据看板/);
   assert.match(html, /AI 本轮更新/);
@@ -103,7 +104,7 @@ test("uses real monitoring data and custom dashboard code", async () => {
   assert.match(data, /"公示公告"/);
   assert.match(data, /"智能体"/);
   assert.match(data, /"taskLogs":/);
-  assert.match(page, /<Dashboard data=\{dashboardData\}/);
+  assert.match(page, /<Dashboard data=\{dashboardOverviewData\}/);
   assert.match(component, /use client/);
   assert.match(component, /setQuery/);
   assert.match(component, /ArticleDetailPage/);

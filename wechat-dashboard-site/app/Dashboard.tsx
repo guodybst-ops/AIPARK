@@ -44,7 +44,7 @@ type Article = {
 };
 type YangfanArticle = Pick<Article, "id" | "title" | "source" | "published" | "captured" | "url" | "body">;
 
-type DashboardData = {
+export type DashboardData = {
   status: { checkedAt?: string; status?: string; aiNew?: number; policyNew?: number; filtered?: number; failed?: number };
   totals: { ai: number; policy: number; sources: number };
   sources: { ai: readonly (string | Source)[]; policy: readonly (string | Source)[] };

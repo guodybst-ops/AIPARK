@@ -1,4 +1,4 @@
-import { dashboardData } from "./dashboardData";
+import { dashboardOverviewData } from "./dashboardOverviewData";
 import { Dashboard } from "./Dashboard";
 
 export const metadata = {
@@ -7,5 +7,5 @@ export const metadata = {
 };
 
 export default function Home() {
-  return <Dashboard data={dashboardData} />;
+  return <Dashboard data={dashboardOverviewData} />;
 }
