@@ -312,7 +312,7 @@ function Overview({ data, onRefresh }: { data: DashboardData; onRefresh: () => P
           setMessage("数据已更新");
         } else {
           setRunState("issues");
-          setMessage(/invalid session/i.test(task.run?.output ?? "") ? "会话已失效，请重新生成 X-Auth-Key" : "已完成，部分账号异常");
+          setMessage(/认证已过期|尚未保存 X-Auth-Key/i.test(task.run?.output ?? "") ? "会话已失效，请重新生成 X-Auth-Key" : "已完成，部分账号异常，请查看任务日志");
         }
         return;
       }
@@ -594,7 +594,7 @@ function YangfanArticlesView({ articleId }: { articleId?: string }) {
           setMessage("历史文章已更新");
         } else {
           setRunState("failed");
-          setMessage(/invalid session|认证已过期/i.test(task.run?.output ?? "") ? "会话已失效，请重新生成 X-Auth-Key" : "获取完成，但部分内容未能保存");
+          setMessage(/认证已过期|尚未保存 X-Auth-Key/i.test(task.run?.output ?? "") ? "会话已失效，请重新生成 X-Auth-Key" : "获取完成，但部分内容未能保存");
         }
         return;
       }

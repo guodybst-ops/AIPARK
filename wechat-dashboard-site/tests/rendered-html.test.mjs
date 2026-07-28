@@ -119,6 +119,8 @@ test("uses real monitoring data and custom dashboard code", async () => {
   assert.match(component, /已有获取任务正在运行，正在读取进度/);
   assert.match(component, /无法连接本机数据服务/);
   assert.match(component, /会话已失效，请重新生成 X-Auth-Key/);
+  assert.match(component, /部分账号异常，请查看任务日志/);
+  assert.doesNotMatch(component, /\/invalid session\|认证已过期/i);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
 });
 
