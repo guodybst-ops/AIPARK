@@ -246,7 +246,17 @@ async function apiRequest(baseUrl, endpoint, authKey) {
     if (!response.ok) throw new Error(`API ${response.status} ${response.statusText}`);
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('json')) throw new Error(`API 返回了非 JSON 内容：${contentType}`);
-    return response.json();
+    const data = await response.json();
+    const message = String(data?.base_resp?.err_msg || data?.message || '');
+    if (/invalid session/i.test(message)) {
+      if (attempt < 3) {
+        log(`上游返回临时会话异常，等待后重试（${attempt}/3）：${endpoint}`);
+        nextApiAt = Date.now() + apiIntervalMs;
+        continue;
+      }
+      throw new Error('上游接口会话异常，已重试 3 次仍未恢复');
+    }
+    return data;
   }
   throw new Error(`API 多次触发限速：${endpoint}`);
 }
@@ -469,7 +479,6 @@ async function check() {
   const state = loadJson(statePath, { seen: [], account_ids: {} }), seen = new Set(state.seen || []);
   const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const earliest = Date.now() - (config.backfill_days || 7) * 86400000;
-  let invalidSessionStreak = 0;
   for (const source of sources) {
     try {
       const cachedId = state.account_ids[source.name];
@@ -505,22 +514,10 @@ async function check() {
           counts.failed++; details.push(`${source.name}《${cleanTitle(article.title)}》：${error.message}`); log(`失败 ${source.name}｜${cleanTitle(article.title)}｜${error.message}`);
         }
       }
-      invalidSessionStreak = 0;
       log(`检查完成 ${source.name}：发现 ${candidates.length} 篇未处理文章`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       counts.failed++; details.push(`${source.name}：${message}`); log(`账号检查失败 ${source.name}｜${message}`);
-      if (/invalid session/i.test(message)) {
-        invalidSessionStreak += 1;
-        if (invalidSessionStreak >= 3) {
-          const reason = '连续 3 个公众号返回 invalid session，已提前停止本轮抓取。请重新生成 X-Auth-Key 后再试。';
-          details.push(reason);
-          log(reason);
-          break;
-        }
-      } else {
-        invalidSessionStreak = 0;
-      }
     }
   }
   state.seen = [...seen].slice(-5000); state.last_check = new Date().toISOString(); saveJson(statePath, state);
