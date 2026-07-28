@@ -288,8 +288,16 @@ function Overview({ data, onRefresh }: { data: DashboardData; onRefresh: () => P
     setMessage("正在获取最新数据");
     try {
       const start = await fetch(`${LOCAL_MONITOR_URL}/runs`, { method: "POST" });
-      if (!start.ok) throw new Error("本机数据服务未启动");
-      const payload = await start.json() as { run?: { id?: string } };
+      let payload = await start.json() as { run?: { id?: string }; error?: string };
+      if (start.status === 409) {
+        const health = await fetch(`${LOCAL_MONITOR_URL}/health`);
+        const current = health.ok ? await health.json() as { active?: { id?: string } } : null;
+        if (!current?.active?.id) throw new Error(payload.error || "已有获取任务正在运行，请稍后重试");
+        payload = { run: { id: current.active.id } };
+        setMessage("已有获取任务正在运行，正在读取进度");
+      } else if (!start.ok) {
+        throw new Error(payload.error || "未能启动获取任务");
+      }
       const id = payload.run?.id;
       if (!id) throw new Error("未能创建获取任务");
       for (let attempt = 0; attempt < 300; attempt += 1) {
@@ -311,7 +319,7 @@ function Overview({ data, onRefresh }: { data: DashboardData; onRefresh: () => P
       throw new Error("获取超时，请查看任务日志");
     } catch (error) {
       setRunState("failed");
-      setMessage(error instanceof Error ? error.message : "获取失败");
+      setMessage(error instanceof TypeError ? "无法连接本机数据服务，请确认本机监测服务正在运行" : error instanceof Error ? error.message : "获取失败");
     }
   };
   return <>

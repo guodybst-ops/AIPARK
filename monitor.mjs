@@ -18,6 +18,7 @@ const statusPath = process.env.WAM_STATUS_FILE || path.join(here, '监测状态.
 const inbox = process.env.WAM_INBOX || path.join(root, '01_收件箱', '内容', '公众号监测');
 const command = process.argv[2] || 'check';
 const apiIntervalMs = Number(process.env.WAM_API_INTERVAL_MS || 5000);
+const apiTimeoutMs = Number(process.env.WAM_API_TIMEOUT_MS || 30000);
 let nextApiAt = 0;
 
 const loadJson = (file, fallback = null) => {
@@ -227,7 +228,16 @@ async function apiRequest(baseUrl, endpoint, authKey) {
     const waitMs = Math.max(0, nextApiAt - Date.now());
     if (waitMs) await sleep(waitMs);
     nextApiAt = Date.now() + apiIntervalMs;
-    const response = await fetch(`${baseUrl.replace(/\/$/, '')}${endpoint}`, { headers: { 'X-Auth-Key': authKey, 'User-Agent': 'Obsidian-WeChat-Monitor/1.0' } });
+    let response;
+    try {
+      response = await fetch(`${baseUrl.replace(/\/$/, '')}${endpoint}`, {
+        headers: { 'X-Auth-Key': authKey, 'User-Agent': 'Obsidian-WeChat-Monitor/1.0' },
+        signal: AbortSignal.timeout(apiTimeoutMs),
+      });
+    } catch (error) {
+      const reason = error?.name === 'TimeoutError' ? `请求超过 ${Math.round(apiTimeoutMs / 1000)} 秒` : (error?.message || '网络请求失败');
+      throw new Error(`API 请求失败：${endpoint}（${reason}）`);
+    }
     if (response.status === 429 && attempt < 3) {
       log(`API 触发限速，等待 65 秒后重试：${endpoint}`);
       nextApiAt = Date.now() + 65000;

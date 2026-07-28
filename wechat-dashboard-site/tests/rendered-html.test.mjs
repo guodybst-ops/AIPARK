@@ -118,6 +118,8 @@ test("uses real monitoring data and custom dashboard code", async () => {
   assert.match(component, /\/dashboard/);
   assert.match(component, /\/yangfan/);
   assert.match(component, /\/yangfan-history/);
+  assert.match(component, /已有获取任务正在运行，正在读取进度/);
+  assert.match(component, /无法连接本机数据服务/);
   assert.match(component, /会话已失效，请重新生成 X-Auth-Key/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
 });

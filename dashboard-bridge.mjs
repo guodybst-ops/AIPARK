@@ -6,7 +6,12 @@ import crypto from 'node:crypto';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.WAM_BRIDGE_PORT || 3031);
-const allowedOrigins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000']);
+const allowedOrigins = new Set([
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'https://aipark-wechat-monitor.guodybst.workers.dev',
+  ...String(process.env.WAM_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+]);
 const generatorUrl = new URL('./wechat-dashboard-site/scripts/generate-dashboard-data.mjs', import.meta.url);
 let activeRun = null;
 let latestRun = null;
