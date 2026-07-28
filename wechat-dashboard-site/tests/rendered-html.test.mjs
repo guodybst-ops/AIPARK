@@ -53,7 +53,7 @@ test("server-renders the overview without detailed data", async () => {
   assert.doesNotMatch(html, /Your site is taking shape|react-loading-skeleton|codex-preview/i);
 });
 
-test("server-renders detailed content on dedicated routes", async () => {
+test("server-renders lightweight shells for detailed routes", async () => {
   const [aiArticles, policyArticles, sources, rules, taskLogs, myAccount, yangfanArticles] = await Promise.all([
     render("/ai-articles").then((response) => response.text()),
     render("/policy-articles").then((response) => response.text()),
@@ -65,9 +65,6 @@ test("server-renders detailed content on dedicated routes", async () => {
   ]);
   assert.match(aiArticles, /AI 文章/);
   assert.match(aiArticles, /标题或正文/);
-  assert.match(aiArticles, /已读/);
-  assert.match(aiArticles, /已转/);
-  assert.match(aiArticles, /删除/);
   assert.match(policyArticles, /政策文章/);
   assert.match(policyArticles, /全部来源/);
   assert.match(policyArticles, /全部主标签/);
@@ -80,7 +77,7 @@ test("server-renders detailed content on dedicated routes", async () => {
   assert.match(rules, /公示公告/);
   assert.match(rules, /申报通知/);
   assert.match(taskLogs, /任务日志/);
-  assert.match(taskLogs, /失败原因/);
+  assert.match(taskLogs, /获取记录/);
   assert.match(myAccount, /我的文章/);
   assert.match(myAccount, /登录并授权公众号/);
   assert.match(myAccount, /已发布内容/);

@@ -362,6 +362,7 @@ function ArticlesView({ data, track, articleId, onArticleAction }: { data: Dashb
 
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [query, source, tag, track]);
 
+  if (articleId && !articles.length) return <section className="empty-state compact"><p>正在读取文章内容。</p></section>;
   if (articleId) return selected ? <ArticleDetailPage article={selected} /> : <MissingArticle track={track} />;
 
   return <>

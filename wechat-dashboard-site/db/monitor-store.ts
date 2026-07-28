@@ -1,8 +1,8 @@
-import { dashboardData } from "../app/dashboardData";
+import { dashboardOverviewData } from "../app/dashboardOverviewData";
 
 export type Track = "AI" | "政策";
 export type SourceRow = { id: string; track: Track; name: string; fakeid: string };
-type DashboardSnapshot = typeof dashboardData | {
+type DashboardSnapshot = typeof dashboardOverviewData | {
   totals: { ai: number; policy: number; sources: number };
   sources: { ai: unknown[]; policy: unknown[] };
   [key: string]: unknown;
@@ -27,8 +27,8 @@ export async function listSources(): Promise<SourceRow[]> {
   if (result.results.length) return result.results;
 
   const seeds = [
-    ...dashboardData.sources.ai.map((name) => ({ track: "AI" as const, name })),
-    ...dashboardData.sources.policy.map((name) => ({ track: "政策" as const, name })),
+    ...dashboardOverviewData.sources.ai.map((name) => ({ track: "AI" as const, name })),
+    ...dashboardOverviewData.sources.policy.map((name) => ({ track: "政策" as const, name })),
   ];
   if (seeds.length) {
     await database.batch(seeds.map((source) => database.prepare(
@@ -57,8 +57,8 @@ export async function getSnapshot() {
   const row = await database.prepare(
     "SELECT value FROM app_state WHERE key = 'dashboard_snapshot'",
   ).first<{ value: string }>();
-  if (!row?.value) return dashboardData;
-  try { return JSON.parse(row.value); } catch { return dashboardData; }
+  if (!row?.value) return dashboardOverviewData;
+  try { return JSON.parse(row.value); } catch { return dashboardOverviewData; }
 }
 
 export async function saveSnapshot(snapshot: unknown) {
