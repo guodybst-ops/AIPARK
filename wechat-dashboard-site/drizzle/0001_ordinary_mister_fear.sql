@@ -1,0 +1,1 @@
+ALTER TABLE `monitor_sources` ADD `article_url` text DEFAULT '' NOT NULL;

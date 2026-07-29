@@ -117,10 +117,17 @@ async function syncSourcesFromDashboard() {
     const config = loadJson(configPath);
     const existing = new Map([
       ...(config.ai_accounts || []), ...(config.policy_accounts || []),
-    ].map(item => [accountName(item), typeof item === 'string' ? '' : item.fakeid || '']));
+    ].map(item => [accountName(item), typeof item === 'string' ? {} : item]));
     const rows = track => remote
       .filter(item => item?.track === track && String(item?.name || '').trim())
-      .map(item => ({ name: String(item.name).trim(), fakeid: String(item.fakeid || existing.get(String(item.name).trim()) || '') }));
+      .map(item => {
+        const prior = existing.get(String(item.name).trim()) || {};
+        return {
+          name: String(item.name).trim(),
+          fakeid: String(item.fakeid || prior.fakeid || ''),
+          article_url: String(item.articleUrl || prior.article_url || ''),
+        };
+      });
     config.ai_accounts = rows('AI');
     config.policy_accounts = rows('政策');
     saveJson(configPath, config);
@@ -330,6 +337,54 @@ async function validateWeweReader(config) {
   }
 }
 
+function configuredSources(config) {
+  return [
+    ...(config.ai_accounts || []).map(item => ({ ...(typeof item === 'string' ? { name: item } : item), track: 'AI' })),
+    ...(config.policy_accounts || []).map(item => ({ ...(typeof item === 'string' ? { name: item } : item), track: '政策' })),
+  ].filter(item => !isPlaceholder(item.name));
+}
+
+async function weweTrpc(config, name, input) {
+  return weweAdminRequest(config, `/trpc/${name}`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+async function syncWeweSubscriptions(config) {
+  if (!isWeweRss(config)) return;
+  const feeds = await weweRequest(config, '/feeds/');
+  const existing = new Set(feeds.map(feed => feed.name));
+  for (const source of configuredSources(config).filter(item => !existing.has(item.name))) {
+    const articleUrl = String(source.article_url || '').trim();
+    if (!articleUrl) {
+      log(`等待同步 ${source.name}：缺少用于确认公众号身份的微信文章链接`);
+      continue;
+    }
+    const resolved = await weweTrpc(config, 'platform.getMpInfo', { wxsLink: articleUrl });
+    const matches = resolved?.result?.data;
+    const feed = Array.isArray(matches) ? matches.find(item => item.name === source.name) : null;
+    if (!feed) throw new Error(`${source.name}：分享链接无法确认该公众号，请检查名称和链接是否属于同一个号`);
+    await weweTrpc(config, 'feed.add', {
+      id: feed.id, mpName: feed.name, mpCover: feed.cover, mpIntro: feed.intro,
+      updateTime: Number(feed.updateTime), status: 1,
+    });
+    await weweTrpc(config, 'feed.refreshArticles', { mpId: feed.id });
+    log(`已同步 WeWe RSS 订阅：${source.name}`);
+    await sleep(800);
+  }
+}
+
+async function refreshWeweSubscriptions(config) {
+  if (!isWeweRss(config)) return;
+  const names = new Set(configuredSources(config).map(source => source.name));
+  const feeds = await weweRequest(config, '/feeds/');
+  const targets = feeds.filter(feed => names.has(feed.name));
+  for (const feed of targets) {
+    await weweTrpc(config, 'feed.refreshArticles', { mpId: feed.id });
+    log(`已手动更新 WeWe RSS：${feed.name}`);
+    await sleep(800);
+  }
+  log(`手动更新完成：已刷新 ${targets.length} 个监测来源`);
+}
+
 function wewePublishedAt(item) {
   const value = item.date_published || item.date_modified || item.published || item.modified;
   const timestamp = Date.parse(value || '');
@@ -510,13 +565,10 @@ async function setup() {
   console.log('成功。密钥已保存，接下来可运行“立即检查.bat”。');
 }
 
-async function check() {
-  await syncSourcesFromDashboard();
+async function check({ syncDashboard = true } = {}) {
+  if (syncDashboard) await syncSourcesFromDashboard();
   const config = loadJson(configPath), rules = loadJson(rulesPath), auth = loadJson(authPath, {});
-  const sources = [
-    ...(config.ai_accounts || []).map(item => ({ ...(typeof item === 'string' ? { name: item } : item), track: 'AI' })),
-    ...(config.policy_accounts || []).map(item => ({ ...(typeof item === 'string' ? { name: item } : item), track: '政策' })),
-  ].filter(item => !isPlaceholder(item.name));
+  const sources = configuredSources(config);
   if (!sources.length) {
     writeStatus({ result: '等待配置', details: ['尚未填写公众号名单，请编辑 sources.json。'] });
     throw new Error('尚未填写公众号名单。');
@@ -592,9 +644,19 @@ async function check() {
 try {
   if (command === 'setup') await setup();
   else if (command === 'check') await check();
+  else if (command === 'sync-sources') {
+    await syncSourcesFromDashboard();
+    await syncWeweSubscriptions(loadJson(configPath));
+  }
+  else if (command === 'refresh-and-check') {
+    await syncSourcesFromDashboard();
+    const config = loadJson(configPath);
+    await syncWeweSubscriptions(config);
+    await refreshWeweSubscriptions(config);
+    await check({ syncDashboard: false });
+  }
   else if (command === 'yangfan-history') await fetchYangfanHistory();
   else if (command === 'publish') await publishDashboardSnapshot();
-  else if (command === 'sync-sources') await syncSourcesFromDashboard();
   else if (command === 'status') console.log(fs.existsSync(statusPath) ? fs.readFileSync(statusPath, 'utf8') : '尚无运行状态。');
   else throw new Error(`未知命令：${command}`);
 } catch (error) {

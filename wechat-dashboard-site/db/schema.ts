@@ -6,6 +6,7 @@ export const monitorSources = sqliteTable("monitor_sources", {
   track: text("track", { enum: ["AI", "政策"] }).notNull(),
   name: text("name").notNull(),
   fakeid: text("fakeid").notNull().default(""),
+  articleUrl: text("article_url").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => [uniqueIndex("monitor_sources_track_name_idx").on(table.track, table.name)]);
 

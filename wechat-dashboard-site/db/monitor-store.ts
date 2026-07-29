@@ -1,7 +1,7 @@
 import { dashboardOverviewData } from "../app/dashboardOverviewData";
 
 export type Track = "AI" | "政策";
-export type SourceRow = { id: string; track: Track; name: string; fakeid: string };
+export type SourceRow = { id: string; track: Track; name: string; fakeid: string; articleUrl: string };
 type DashboardSnapshot = typeof dashboardOverviewData | {
   totals: { ai: number; policy: number; sources: number };
   sources: { ai: unknown[]; policy: unknown[] };
@@ -22,7 +22,7 @@ async function db() {
 export async function listSources(): Promise<SourceRow[]> {
   const database = await db();
   const result = await database.prepare(
-    "SELECT id, track, name, fakeid FROM monitor_sources ORDER BY track, created_at, name",
+    "SELECT id, track, name, fakeid, article_url as articleUrl FROM monitor_sources ORDER BY track, created_at, name",
   ).all<SourceRow>();
   if (result.results.length) return result.results;
 
@@ -32,18 +32,18 @@ export async function listSources(): Promise<SourceRow[]> {
   ];
   if (seeds.length) {
     await database.batch(seeds.map((source) => database.prepare(
-      "INSERT OR IGNORE INTO monitor_sources (id, track, name, fakeid) VALUES (?, ?, ?, '')",
+      "INSERT OR IGNORE INTO monitor_sources (id, track, name, fakeid, article_url) VALUES (?, ?, ?, '', '')",
     ).bind(crypto.randomUUID(), source.track, source.name)));
   }
   return listSources();
 }
 
-export async function addSource(track: Track, name: string): Promise<SourceRow> {
-  const source = { id: crypto.randomUUID(), track, name, fakeid: "" };
+export async function addSource(track: Track, name: string, articleUrl: string): Promise<SourceRow> {
+  const source = { id: crypto.randomUUID(), track, name, fakeid: "", articleUrl };
   const database = await db();
   await database.prepare(
-    "INSERT INTO monitor_sources (id, track, name, fakeid) VALUES (?, ?, ?, '')",
-  ).bind(source.id, source.track, source.name).run();
+    "INSERT INTO monitor_sources (id, track, name, fakeid, article_url) VALUES (?, ?, ?, '', ?)",
+  ).bind(source.id, source.track, source.name, source.articleUrl).run();
   return source;
 }
 

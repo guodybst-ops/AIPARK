@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Track = "AI" | "政策";
-type Source = { id: string; track: Track; name: string; fakeid?: string };
+type Source = { id: string; track: Track; name: string; fakeid?: string; articleUrl?: string };
 type TaskLog = { id?: string; index?: number; time: string; account?: string; result: "成功" | "失败"; reason?: string; message?: string };
 type TaskRun = {
   id: string;
@@ -428,9 +428,27 @@ function SourcesView({ data, onDataChange }: { data: DashboardData; onDataChange
     const latestPayload = await latest.json() as { data?: DashboardData };
     if (latestPayload.data) onDataChange(normalizeData(latestPayload.data));
   };
-  const add = async (track: Track, name: string) => {
+  const waitForRun = async (id: string) => {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      const response = await fetch(`${LOCAL_MONITOR_URL}/runs/${encodeURIComponent(id)}`);
+      if (!response.ok) throw new Error("同步任务状态丢失");
+      const payload = await response.json() as { run?: { status?: string; output?: string } };
+      if (payload.run?.status === "running") continue;
+      if (payload.run?.status !== "succeeded") throw new Error(payload.run?.output || "同步到 WeWe RSS 失败");
+      return;
+    }
+    throw new Error("同步超时，请在任务日志中查看详情");
+  };
+  const add = async (track: Track, name: string, articleUrl: string) => {
     setPendingKey(`add-${track}`);
-    try { await mutate(fetch("/api/sources", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ track, name }) })); }
+    try {
+      await mutate(fetch("/api/sources", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ track, name, articleUrl }) }));
+      const response = await fetch(`${LOCAL_MONITOR_URL}/sync-sources`, { method: "POST" });
+      const payload = await response.json() as { run?: { id?: string }; error?: string };
+      if (!response.ok || !payload.run?.id) throw new Error(payload.error || "来源已保存，但未能同步到 WeWe RSS");
+      await waitForRun(payload.run.id);
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : "更新监测来源失败"); throw reason; }
     finally { setPendingKey(""); }
   };
@@ -708,17 +726,19 @@ function ArticleTags({ article }: { article: Article }) {
   return <div className="tag-row"><span className={`primary-tag ${article.type === "AI" ? "ai" : "policy"}`}>{primaryTag(article)}</span>{secondary.map((tag) => <span className="secondary-tag" key={tag}>{tag}</span>)}</div>;
 }
 
-function SourceGroup({ title, items, accent, pendingKey, onAdd, onRemove }: { title: string; items: Source[]; accent: "ai" | "policy"; pendingKey: string; onAdd: (track: Track, name: string) => Promise<void>; onRemove: (source: Source) => void }) {
+function SourceGroup({ title, items, accent, pendingKey, onAdd, onRemove }: { title: string; items: Source[]; accent: "ai" | "policy"; pendingKey: string; onAdd: (track: Track, name: string, articleUrl: string) => Promise<void>; onRemove: (source: Source) => void }) {
   const [name, setName] = useState("");
+  const [articleUrl, setArticleUrl] = useState("");
   const track: Track = accent === "ai" ? "AI" : "政策";
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const next = name.trim();
     if (!next) return;
-    try { await onAdd(track, next); setName(""); } catch { /* Error is rendered by the parent. */ }
+    try { await onAdd(track, next, articleUrl.trim()); setName(""); setArticleUrl(""); } catch { /* Error is rendered by the parent. */ }
   };
   return <article className="source-card"><div className="panel-head compact"><div><p className="eyebrow">{accent === "ai" ? "AI Intelligence" : "Policy Intelligence"}</p><h2>{title}</h2></div><span className={`type-badge ${accent}`}>{items.length} 个</span></div>
-    <form className="source-add-form" onSubmit={submit}><label><span className="sr-only">新增{title}</span><input maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="输入公众号准确名称" /></label><button disabled={!name.trim() || pendingKey === `add-${track}`} type="submit">{pendingKey === `add-${track}` ? "添加中" : "添加"}</button></form>
+    <form className="source-add-form source-add-form-detailed" onSubmit={submit}><label><span className="sr-only">新增{title}</span><input maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="输入公众号准确名称" /></label><label><span className="sr-only">公众号文章链接</span><input value={articleUrl} onChange={(event) => setArticleUrl(event.target.value)} placeholder="粘贴该号任意一篇微信文章链接" type="url" /></label><button disabled={!name.trim() || !articleUrl.trim() || pendingKey === `add-${track}`} type="submit">{pendingKey === `add-${track}` ? "同步中" : "添加并同步"}</button></form>
+    <p className="source-add-note">添加后会自动同步到本机 WeWe RSS；文章链接只用于确认公众号身份。</p>
     <div className="source-list">{items.map((item) => <div className="source-row" key={item.id}><span>{item.name}</span><button aria-label={`删除 ${item.name}`} disabled={pendingKey === item.id} onClick={() => onRemove(item)} title="删除监测来源" type="button">{pendingKey === item.id ? "…" : "×"}</button></div>)}</div>
   </article>;
 }

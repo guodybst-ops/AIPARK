@@ -13,12 +13,16 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const payload = await request.json() as { track?: Track; name?: string };
+    const payload = await request.json() as { track?: Track; name?: string; articleUrl?: string };
     const name = payload.name?.trim().slice(0, 80) ?? "";
+    const articleUrl = payload.articleUrl?.trim() ?? "";
     if (!name || !["AI", "政策"].includes(payload.track ?? "")) {
       return Response.json({ error: "公众号名称和分类不能为空" }, { status: 400 });
     }
-    return Response.json({ source: await addSource(payload.track!, name) }, { status: 201 });
+    if (!/^https:\/\/mp\.weixin\.qq\.com\/s\//.test(articleUrl)) {
+      return Response.json({ error: "请粘贴该公众号任意一篇微信文章的分享链接" }, { status: 400 });
+    }
+    return Response.json({ source: await addSource(payload.track!, name, articleUrl) }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
 

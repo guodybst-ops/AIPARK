@@ -8,6 +8,13 @@
       "when": 1784482336331,
       "tag": "0000_striped_puppet_master",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1785306247622,
+      "tag": "0001_ordinary_mister_fear",
+      "breakpoints": true
     }
   ]
 }

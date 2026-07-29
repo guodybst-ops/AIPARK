@@ -104,7 +104,11 @@ const server = http.createServer(async (request, response) => {
     catch (error) { return send(response, 500, { error: error instanceof Error ? error.message : 'Unable to load Yangfan articles' }, origin); }
   }
   if (request.method === 'POST' && request.url === '/runs') {
-    const run = startMonitor();
+    const run = startMonitor('refresh-and-check');
+    return run ? send(response, 202, { run: runView(run) }, origin) : send(response, 409, { error: '已有数据获取任务正在运行，请等待完成后再试。' }, origin);
+  }
+  if (request.method === 'POST' && request.url === '/sync-sources') {
+    const run = startMonitor('sync-sources');
     return run ? send(response, 202, { run: runView(run) }, origin) : send(response, 409, { error: '已有数据获取任务正在运行，请等待完成后再试。' }, origin);
   }
   if (request.method === 'POST' && request.url === '/yangfan-history') {
