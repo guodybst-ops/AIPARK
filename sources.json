@@ -4,7 +4,7 @@
   "wewe_rss_container": "aipark-wewe-rss",
   "base_url": "https://down.mptext.top",
   "backfill_days": 7,
-  "poll_interval_hours": 4,
+  "poll_interval_hours": 1,
   "ai_accounts": [
     {
       "name": "AGI Hunt",
