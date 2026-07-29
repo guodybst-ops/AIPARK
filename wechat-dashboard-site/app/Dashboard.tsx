@@ -312,7 +312,8 @@ function Overview({ data, onRefresh }: { data: DashboardData; onRefresh: () => P
           setMessage("数据已更新");
         } else {
           setRunState("issues");
-          setMessage(/认证已过期|尚未保存 X-Auth-Key/i.test(task.run?.output ?? "") ? "会话已失效，请重新生成 X-Auth-Key" : "已完成，部分账号异常，请查看任务日志");
+          const output = task.run?.output ?? "";
+          setMessage(/WeWe RSS.*微信读书账号已失效/i.test(output) ? "WeWe RSS 登录已失效，请重新扫码" : /认证已过期|尚未保存 X-Auth-Key/i.test(output) ? "会话已失效，请重新生成 X-Auth-Key" : "已完成，部分账号异常，请查看任务日志");
         }
         return;
       }

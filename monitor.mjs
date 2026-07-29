@@ -11,6 +11,7 @@ const configPath = process.env.WAM_CONFIG || path.join(here, 'sources.json');
 const rulesPath = process.env.WAM_RULES || path.join(here, 'filter_rules.json');
 const runtimeDir = process.env.WAM_RUNTIME_DIR || path.join(here, '.runtime');
 const authPath = process.env.WAM_AUTH_FILE || path.join(runtimeDir, 'auth.json');
+const weweAuthPath = process.env.WAM_WEWE_AUTH_FILE || path.join(runtimeDir, 'wewe-rss.json');
 const dashboardSyncPath = process.env.WAM_DASHBOARD_SYNC_FILE || path.join(runtimeDir, 'dashboard-sync.json');
 const dashboardRequestScript = path.join(here, 'dashboard-request.ps1');
 const statePath = path.join(runtimeDir, 'state.json');
@@ -277,6 +278,64 @@ async function weweRequest(config, endpoint) {
   return response.json();
 }
 
+function weweAuthCode() {
+  const runtimeAuth = loadJson(weweAuthPath, {});
+  return String(process.env.WAM_WEWE_AUTH_CODE || runtimeAuth.auth_code || '').trim();
+}
+
+async function weweAdminRequest(config, endpoint, options = {}) {
+  const authCode = weweAuthCode();
+  if (!authCode) throw new Error('WeWe RSS 本地授权码缺失，请重新启动数据获取服务。');
+  const response = await fetch(`${weweBaseUrl(config)}${endpoint}`, {
+    ...options,
+    headers: {
+      authorization: authCode,
+      'content-type': 'application/json',
+      'User-Agent': 'Obsidian-WeChat-Monitor/1.0',
+      ...(options.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* The response status below carries the useful error. */ }
+  if (!response.ok) throw new Error(`WeWe RSS ${response.status} ${data?.error?.message || text.slice(0, 180) || response.statusText}`);
+  if (data?.error) throw new Error(data.error.message || 'WeWe RSS 管理接口请求失败');
+  return data;
+}
+
+async function refreshWeweFeeds(config) {
+  const accountInput = encodeURIComponent(JSON.stringify({ json: null }));
+  const accountResponse = await weweAdminRequest(config, `/trpc/account.list?input=${accountInput}`, { method: 'GET' });
+  const accounts = accountResponse?.result?.data?.items || [];
+  if (!accounts.some(account => Number(account.status) === 1)) {
+    throw new Error('WeWe RSS 的微信读书账号已失效，请在 WeWe RSS 中重新扫码登录一次。');
+  }
+
+  const feeds = await weweRequest(config, '/feeds/');
+  const maxAgeSeconds = Number(config.poll_interval_hours || 2) * 3600;
+  const staleBefore = Math.floor(Date.now() / 1000) - maxAgeSeconds;
+  const pending = feeds.filter(feed => Number(feed.syncTime || 0) < staleBefore);
+  const intervalMs = Number(process.env.WAM_WEWE_REFRESH_INTERVAL_MS || config.wewe_refresh_interval_ms || 60000);
+  const failures = [];
+
+  for (let index = 0; index < pending.length; index += 1) {
+    const feed = pending[index];
+    try {
+      await weweAdminRequest(config, '/trpc/feed.refreshArticles', {
+        method: 'POST',
+        body: JSON.stringify({ mpId: feed.id }),
+      });
+      log(`WeWe RSS 已刷新 ${feed.name}（${index + 1}/${pending.length}）`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(`${feed.name}：${message}`);
+      log(`WeWe RSS 刷新失败 ${feed.name}：${message}`);
+    }
+    if (index < pending.length - 1) await sleep(intervalMs);
+  }
+  return { pending: pending.length, failures };
+}
+
 function wewePublishedAt(item) {
   const value = item.date_published || item.date_modified || item.published || item.modified;
   const timestamp = Date.parse(value || '');
@@ -467,6 +526,16 @@ async function check() {
   if (!sources.length) {
     writeStatus({ result: '等待配置', details: ['尚未填写公众号名单，请编辑 sources.json。'] });
     throw new Error('尚未填写公众号名单。');
+  }
+  if (isWeweRss(config)) {
+    try {
+      const refresh = await refreshWeweFeeds(config);
+      if (refresh.pending) log(`WeWe RSS 本轮刷新：${refresh.pending - refresh.failures.length}/${refresh.pending} 个公众号完成。`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      writeStatus({ result: '等待 WeWe RSS 登录', details: [message] });
+      throw error;
+    }
   }
   if (!isWeweRss(config) && !auth.auth_key) {
     writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“首次设置.bat”。'] });
