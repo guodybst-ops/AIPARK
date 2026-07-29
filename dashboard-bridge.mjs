@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import { generateDashboardData, generateYangfanData } from './dashboard-data.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.WAM_BRIDGE_PORT || 3031);
@@ -12,7 +13,6 @@ const allowedOrigins = new Set([
   'https://aipark-wechat-monitor.guodybst.workers.dev',
   ...String(process.env.WAM_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
 ]);
-const generatorUrl = new URL('./wechat-dashboard-site/scripts/generate-dashboard-data.mjs', import.meta.url);
 let activeRun = null;
 let latestRun = null;
 
@@ -71,12 +71,10 @@ function startMonitor(command = 'check') {
 }
 
 async function currentDashboardData() {
-  const { generateDashboardData } = await import(generatorUrl.href);
   return generateDashboardData();
 }
 
 async function currentYangfanData() {
-  const { generateYangfanData } = await import(generatorUrl.href);
   return generateYangfanData();
 }
 

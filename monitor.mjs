@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { articleStore, capturedArticle, generateDashboardData, saveArticleStore, upsertArticle } from './dashboard-data.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, '..', '..', '..');
 const configPath = process.env.WAM_CONFIG || path.join(here, 'sources.json');
 const rulesPath = process.env.WAM_RULES || path.join(here, 'filter_rules.json');
 const runtimeDir = process.env.WAM_RUNTIME_DIR || path.join(here, '.runtime');
@@ -15,7 +15,6 @@ const dashboardSyncPath = process.env.WAM_DASHBOARD_SYNC_FILE || path.join(runti
 const dashboardRequestScript = path.join(here, 'dashboard-request.ps1');
 const statePath = path.join(runtimeDir, 'state.json');
 const statusPath = process.env.WAM_STATUS_FILE || path.join(here, '监测状态.md');
-const inbox = process.env.WAM_INBOX || path.join(root, '01_收件箱', '内容', '公众号监测');
 const command = process.argv[2] || 'check';
 const apiIntervalMs = Number(process.env.WAM_API_INTERVAL_MS || 5000);
 const apiTimeoutMs = Number(process.env.WAM_API_TIMEOUT_MS || 30000);
@@ -32,18 +31,9 @@ const saveJson = (file, value) => {
 const nowShanghai = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
 const dateShanghai = timestamp => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' }).format(new Date(timestamp));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const escapeYaml = value => String(value ?? '').replaceAll('"', "'").replace(/[\r\n]+/g, ' ');
 const cleanTitle = value => {
   const firstLine = String(value || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '未命名文章';
   return firstLine.replace(/\s+/g, ' ').slice(0, 120);
-};
-const safeName = name => {
-  const cleaned = cleanTitle(name)
-    .replace(/[\\/:*?"<>|]/g, '-')
-    .replace(/[ .]+$/g, '')
-    .trim()
-    .slice(0, 60);
-  return cleaned || '未命名文章';
 };
 const accountName = item => typeof item === 'string' ? item : item?.name || '';
 const isPlaceholder = value => !value || value.startsWith('请替换');
@@ -66,17 +56,24 @@ function dashboardSyncConfig() {
 async function dashboardRequest(endpoint, options = {}) {
   const sync = dashboardSyncConfig();
   if (!sync) return null;
-  const response = await fetch(`${sync.siteUrl}${endpoint}`, {
-    ...options,
-    headers: {
-      'content-type': 'application/json',
-      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
-      'accept': 'application/json, text/plain, */*',
-      'x-monitor-token': sync.token,
-      ...(sync.accessToken ? { 'OAI-Sites-Authorization': `Bearer ${sync.accessToken}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
+  let response;
+  try {
+    response = await fetch(`${sync.siteUrl}${endpoint}`, {
+      ...options,
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+        'accept': 'application/json, text/plain, */*',
+        'x-monitor-token': sync.token,
+        ...(sync.accessToken ? { 'OAI-Sites-Authorization': `Bearer ${sync.accessToken}` } : {}),
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    if (process.platform === 'win32' && fs.existsSync(dashboardRequestScript)) return dashboardRequestViaWindows(sync, endpoint, options);
+    throw error;
+  }
   if (response.status === 403 && process.platform === 'win32' && fs.existsSync(dashboardRequestScript)) {
     return dashboardRequestViaWindows(sync, endpoint, options);
   }
@@ -140,8 +137,6 @@ async function syncSourcesFromDashboard() {
 async function publishDashboardSnapshot() {
   if (!dashboardSyncConfig()) return;
   try {
-    const generatorUrl = new URL('./wechat-dashboard-site/scripts/generate-dashboard-data.mjs', import.meta.url);
-    const { generateDashboardData } = await import(generatorUrl.href);
     const data = generateDashboardData();
     await dashboardRequest('/api/dashboard', { method: 'POST', body: JSON.stringify({ data }) });
     log(`已更新网站数据：最近检查 ${data.status.checkedAt || '未知'}`);
@@ -443,26 +438,10 @@ async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
   return data.articles || [];
 }
 
-function historyDestination(article) {
-  const timestamp = Number(article.create_time || article.update_time || Date.now() / 1000) * 1000;
-  const key = article.link || article.aid || `${article.title}-${timestamp}`;
-  const id = crypto.createHash('sha256').update(key).digest('hex').slice(0, 12);
-  return path.join(inbox, '洋帆中心', `${dateShanghai(timestamp)} ${safeName(article.title || '')}--${id}.md`);
-}
-
-function renderHistoryNote(article, sourceName, body) {
-  const timestamp = Number(article.create_time || article.update_time || Date.now() / 1000) * 1000;
-  const title = cleanTitle(article.title);
-  return [
-    '---', `title: "${escapeYaml(title)}"`, `公众号: "${escapeYaml(sourceName)}"`, `发布日期: ${dateShanghai(timestamp)}`,
-    `抓取时间: ${nowShanghai()}`, '类别: "历史文章"', `原始链接: "${article.link || ''}"`, `文章ID: "${article.aid || ''}"`, '---', '',
-    `# ${title}`, '', body, '', '## 来源', '', `- 公众号：${sourceName}`, article.link ? `- [查看微信原文](${article.link})` : '', '',
-  ].filter(Boolean).join('\n');
-}
-
 async function fetchYangfanHistory() {
   const config = loadJson(configPath);
   const auth = loadJson(authPath, {});
+  const store = articleStore();
   const source = { name: '洋帆中心', fakeid: '' };
   if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请重新运行“首次设置.bat”。');
   if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请重新运行“首次设置.bat”。');
@@ -481,20 +460,22 @@ async function fetchYangfanHistory() {
       if (!key || seen.has(key)) continue;
       seen.add(key);
       discovered += 1;
-      const destination = historyDestination(article);
-      if (fs.existsSync(destination)) continue;
       let body;
       try { body = await fetchArticleBody(article.link, article.cached_body); }
       catch (error) { body = fallbackBody(article, error); }
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.writeFileSync(destination, renderHistoryNote(article, resolved.nickname || source.name, body), 'utf8');
-      saved += 1;
+      const id = crypto.createHash('sha256').update(key).digest('hex').slice(0, 12);
+      const record = capturedArticle({
+        id, type: '洋帆中心', source: resolved.nickname || source.name, article, body,
+        decision: { hits: [] }, published: dateShanghai(Number(article.create_time || Date.now() / 1000) * 1000), captured: nowShanghai(),
+      });
+      if (upsertArticle(store, record)) saved += 1;
       await sleep(350);
     }
     log(`历史文章进度：已读取 ${discovered} 篇，新增 ${saved} 篇`);
     if (articles.length < 20) break;
     begin += articles.length;
   }
+  saveArticleStore(store);
   log(`洋帆中心历史文章完成：共读取 ${discovered} 篇，新增 ${saved} 篇`);
 }
 
@@ -509,18 +490,6 @@ async function fetchArticleBody(url, cachedBody = '') {
   const body = htmlToMarkdown(html);
   if (body.length < 20) throw new Error('正文为空或被微信限制访问');
   return body;
-}
-
-function renderNote(article, sourceName, track, body, decision) {
-  const timestamp = Number(article.create_time || article.update_time || Date.now() / 1000) * 1000;
-  const title = cleanTitle(article.title);
-  const fields = [
-    '---', `title: "${escapeYaml(title)}"`, `公众号: "${escapeYaml(sourceName)}"`, `发布日期: ${dateShanghai(timestamp)}`,
-    `抓取时间: ${nowShanghai()}`, `类别: ${track}`, `自动检查结果: "${decision.grade}"`, `相关度评分: ${decision.score}`,
-    `命中词: [${decision.hits.map(term => `"${escapeYaml(term)}"`).join(', ')}]`, `原始链接: "${article.link || ''}"`,
-    `文章ID: "${article.aid || ''}"`, '---', '', `# ${title}`, '', body, '', '## 来源', '', `- 公众号：${sourceName}`, `- [查看微信原文](${article.link})`, ''
-  ];
-  return fields.join('\n');
 }
 
 function fallbackBody(article, error) {
@@ -590,7 +559,7 @@ async function check({ syncDashboard = true } = {}) {
     writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
     throw new Error('认证已过期，请重新运行“首次设置.bat”。');
   }
-  const state = loadJson(statePath, { seen: [], account_ids: {} }), seen = new Set(state.seen || []);
+  const state = loadJson(statePath, { seen: [], account_ids: {} }), seen = new Set(state.seen || []), store = articleStore();
   const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const earliest = Date.now() - (config.backfill_days || 7) * 86400000;
   for (const source of sources) {
@@ -615,12 +584,13 @@ async function check({ syncDashboard = true } = {}) {
             : classifyPolicy(title, article.digest || '', body, rules);
           if (!decision.keep) { counts.filtered++; seen.add(article.link); continue; }
           const id = crypto.createHash('sha256').update(article.link).digest('hex').slice(0, 12);
-          const destination = path.join(inbox, source.track, `${dateShanghai(Number(article.create_time || Date.now() / 1000) * 1000)} ${safeName(article.title || '')}--${id}.md`);
-          if (!fs.existsSync(destination)) {
-            fs.mkdirSync(path.dirname(destination), { recursive: true });
-            fs.writeFileSync(destination, renderNote(article, source.name, source.track, body, decision), 'utf8');
+          const record = capturedArticle({
+            id, type: source.track, source: source.name, article, body, decision,
+            published: dateShanghai(Number(article.create_time || Date.now() / 1000) * 1000), captured: nowShanghai(),
+          });
+          if (upsertArticle(store, record)) {
             if (source.track === 'AI') counts.ai++; else counts.policy++;
-            log(`已入库 [${source.track}] ${source.name}｜${cleanTitle(article.title)}`);
+            log(`已保存至 AIPARK 数据库 [${source.track}] ${source.name}｜${cleanTitle(article.title)}`);
           }
           seen.add(article.link);
           await sleep(500);
@@ -635,6 +605,7 @@ async function check({ syncDashboard = true } = {}) {
     }
   }
   state.seen = [...seen].slice(-5000); state.last_check = new Date().toISOString(); saveJson(statePath, state);
+  saveArticleStore(store);
   const result = counts.failed ? '部分失败' : '运行正常';
   writeStatus({ result, details, counts });
   log(`本轮完成：AI ${counts.ai}，政策 ${counts.policy}，过滤 ${counts.filtered}，失败 ${counts.failed}`);
@@ -663,5 +634,5 @@ try {
   console.error(`\n运行失败：${error.message}`);
   process.exitCode = 1;
 } finally {
-  if (command === 'check') await publishDashboardSnapshot();
+  if (command === 'check' || command === 'yangfan-history') await publishDashboardSnapshot();
 }
