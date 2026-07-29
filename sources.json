@@ -1,5 +1,5 @@
 {
-  "article_provider": "wewe-rss",
+  "article_provider": "mptext-api",
   "wewe_rss_url": "http://127.0.0.1:4000",
   "wewe_rss_container": "aipark-wewe-rss",
   "base_url": "https://down.mptext.top",

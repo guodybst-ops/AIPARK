@@ -559,7 +559,14 @@ async function check({ syncDashboard = true } = {}) {
     writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
     throw new Error('认证已过期，请重新运行“首次设置.bat”。');
   }
-  const state = loadJson(statePath, { seen: [], account_ids: {} }), seen = new Set(state.seen || []), store = articleStore();
+  const state = loadJson(statePath, { seen: [], account_ids: {} });
+  const provider = isWeweRss(config) ? 'wewe-rss' : 'mptext-api';
+  if (state.article_provider !== provider) {
+    state.account_ids = {};
+    state.article_provider = provider;
+    log(`抓取通道已切换为 ${provider}，已重置公众号 ID 缓存。`);
+  }
+  const seen = new Set(state.seen || []), store = articleStore();
   const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const earliest = Date.now() - (config.backfill_days || 7) * 86400000;
   for (const source of sources) {
@@ -602,6 +609,11 @@ async function check({ syncDashboard = true } = {}) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       counts.failed++; details.push(`${source.name}：${message}`); log(`账号检查失败 ${source.name}｜${message}`);
+    } finally {
+      state.seen = [...seen].slice(-5000);
+      state.last_check = new Date().toISOString();
+      saveJson(statePath, state);
+      saveArticleStore(store);
     }
   }
   state.seen = [...seen].slice(-5000); state.last_check = new Date().toISOString(); saveJson(statePath, state);
