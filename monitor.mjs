@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { articleStore, capturedArticle, generateDashboardData, saveArticleStore, upsertArticle } from './dashboard-data.mjs';
+import { capturedArticle, closeArticleStorage, generateDashboardData, initializeArticleStorage, upsertArticle } from './dashboard-data.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const configPath = process.env.WAM_CONFIG || path.join(here, 'sources.json');
@@ -137,7 +137,7 @@ async function syncSourcesFromDashboard() {
 async function publishDashboardSnapshot() {
   if (!dashboardSyncConfig()) return;
   try {
-    const data = generateDashboardData();
+    const data = await generateDashboardData();
     await dashboardRequest('/api/dashboard', { method: 'POST', body: JSON.stringify({ data }) });
     log(`已更新网站数据：最近检查 ${data.status.checkedAt || '未知'}`);
   } catch (error) {
@@ -441,7 +441,7 @@ async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
 async function fetchYangfanHistory() {
   const config = loadJson(configPath);
   const auth = loadJson(authPath, {});
-  const store = articleStore();
+  await initializeArticleStorage();
   const source = { name: '洋帆中心', fakeid: '' };
   if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请重新运行“首次设置.bat”。');
   if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请重新运行“首次设置.bat”。');
@@ -468,14 +468,13 @@ async function fetchYangfanHistory() {
         id, type: '洋帆中心', source: resolved.nickname || source.name, article, body,
         decision: { hits: [] }, published: dateShanghai(Number(article.create_time || Date.now() / 1000) * 1000), captured: nowShanghai(),
       });
-      if (upsertArticle(store, record)) saved += 1;
+      if (await upsertArticle(record)) saved += 1;
       await sleep(350);
     }
     log(`历史文章进度：已读取 ${discovered} 篇，新增 ${saved} 篇`);
     if (articles.length < 20) break;
     begin += articles.length;
   }
-  saveArticleStore(store);
   log(`洋帆中心历史文章完成：共读取 ${discovered} 篇，新增 ${saved} 篇`);
 }
 
@@ -566,7 +565,8 @@ async function check({ syncDashboard = true } = {}) {
     state.article_provider = provider;
     log(`抓取通道已切换为 ${provider}，已重置公众号 ID 缓存。`);
   }
-  const seen = new Set(state.seen || []), store = articleStore();
+  const seen = new Set(state.seen || []);
+  await initializeArticleStorage();
   const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const earliest = Date.now() - (config.backfill_days || 7) * 86400000;
   for (const source of sources) {
@@ -595,7 +595,7 @@ async function check({ syncDashboard = true } = {}) {
             id, type: source.track, source: source.name, article, body, decision,
             published: dateShanghai(Number(article.create_time || Date.now() / 1000) * 1000), captured: nowShanghai(),
           });
-          if (upsertArticle(store, record)) {
+          if (await upsertArticle(record)) {
             if (source.track === 'AI') counts.ai++; else counts.policy++;
             log(`已保存至 AIPARK 数据库 [${source.track}] ${source.name}｜${cleanTitle(article.title)}`);
           }
@@ -613,11 +613,9 @@ async function check({ syncDashboard = true } = {}) {
       state.seen = [...seen].slice(-5000);
       state.last_check = new Date().toISOString();
       saveJson(statePath, state);
-      saveArticleStore(store);
     }
   }
   state.seen = [...seen].slice(-5000); state.last_check = new Date().toISOString(); saveJson(statePath, state);
-  saveArticleStore(store);
   const result = counts.failed ? '部分失败' : '运行正常';
   writeStatus({ result, details, counts });
   log(`本轮完成：AI ${counts.ai}，政策 ${counts.policy}，过滤 ${counts.filtered}，失败 ${counts.failed}`);
@@ -647,4 +645,5 @@ try {
   process.exitCode = 1;
 } finally {
   if (command === 'check' || command === 'yangfan-history') await publishDashboardSnapshot();
+  await closeArticleStorage();
 }

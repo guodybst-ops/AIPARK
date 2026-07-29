@@ -1,4 +1,5 @@
 .runtime/
+node_modules/
 # Local provider credentials and fetched runtime state must never be committed.
 auth.json
 wechat-dashboard-site/qa/
