@@ -1,10 +1,10 @@
 {
   "article_provider": "wewe-rss",
   "wewe_rss_url": "http://127.0.0.1:4000",
-  "wewe_refresh_interval_ms": 60000,
+  "wewe_rss_container": "aipark-wewe-rss",
   "base_url": "https://down.mptext.top",
   "backfill_days": 7,
-  "poll_interval_hours": 2,
+  "poll_interval_hours": 4,
   "ai_accounts": [
     {
       "name": "AGI Hunt",
