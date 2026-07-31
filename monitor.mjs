@@ -18,7 +18,10 @@ const statusPath = process.env.WAM_STATUS_FILE || path.join(here, '监测状态.
 const command = process.argv[2] || 'check';
 const apiIntervalMs = Number(process.env.WAM_API_INTERVAL_MS || 5000);
 const apiTimeoutMs = Number(process.env.WAM_API_TIMEOUT_MS || 30000);
+const rateLimitCooldownMs = Number(process.env.WAM_RATE_LIMIT_COOLDOWN_MS || 15 * 60 * 1000);
+const runLockPath = path.join(runtimeDir, 'monitor.lock');
 let nextApiAt = 0;
+let ownsRunLock = false;
 
 const loadJson = (file, fallback = null) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }
@@ -28,7 +31,7 @@ const saveJson = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 };
-const nowShanghai = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+const nowShanghai = (date = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' }).format(date);
 const dateShanghai = timestamp => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' }).format(new Date(timestamp));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const cleanTitle = value => {
@@ -43,6 +46,64 @@ function log(message) {
   console.log(line);
   fs.mkdirSync(path.join(runtimeDir, 'logs'), { recursive: true });
   fs.appendFileSync(path.join(runtimeDir, 'logs', `${dateShanghai(Date.now())}.log`), `${line}\n`, 'utf8');
+}
+
+class RateLimitError extends Error {
+  constructor(message = 'freq control') {
+    super(message);
+    this.name = 'RateLimitError';
+  }
+}
+
+const isRateLimited = value => /freq\s*control|rate\s*limit|too many requests/i.test(String(value || ''));
+
+function processIsRunning(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+function acquireRunLock() {
+  fs.mkdirSync(runtimeDir, { recursive: true });
+  try {
+    const descriptor = fs.openSync(runLockPath, 'wx');
+    fs.writeFileSync(descriptor, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), command }));
+    fs.closeSync(descriptor);
+    ownsRunLock = true;
+    return;
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error;
+  }
+
+  const existing = loadJson(runLockPath, {});
+  if (processIsRunning(Number(existing.pid))) {
+    throw new Error('\u5df2\u6709\u4e00\u4e2a\u6570\u636e\u83b7\u53d6\u4efb\u52a1\u6b63\u5728\u8fd0\u884c\uff0c\u672c\u6b21\u8bf7\u6c42\u5df2\u5ffd\u7565\u3002');
+  }
+
+  fs.rmSync(runLockPath, { force: true });
+  const descriptor = fs.openSync(runLockPath, 'wx');
+  fs.writeFileSync(descriptor, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), command }));
+  fs.closeSync(descriptor);
+  ownsRunLock = true;
+}
+
+function releaseRunLock() {
+  if (!ownsRunLock) return;
+  fs.rmSync(runLockPath, { force: true });
+  ownsRunLock = false;
+}
+
+function startRateLimitCooldown(state, reason) {
+  const until = new Date(Date.now() + rateLimitCooldownMs).toISOString();
+  state.rate_limit_cooldown_until = until;
+  state.last_rate_limit_at = new Date().toISOString();
+  saveJson(statePath, state);
+  const localTime = nowShanghai(new Date(until));
+  return `\u4e0a\u6e38\u63a5\u53e3\u89e6\u53d1\u9650\u6d41\uff08${reason}\uff09\uff0c\u5df2\u505c\u6b62\u672c\u8f6e\u83b7\u53d6\uff0c\u5c06\u5728 ${localTime} \u540e\u518d\u8bd5\u3002`;
 }
 
 function dashboardSyncConfig() {
@@ -240,16 +301,13 @@ async function apiRequest(baseUrl, endpoint, authKey) {
       const reason = error?.name === 'TimeoutError' ? `请求超过 ${Math.round(apiTimeoutMs / 1000)} 秒` : (error?.message || '网络请求失败');
       throw new Error(`API 请求失败：${endpoint}（${reason}）`);
     }
-    if (response.status === 429 && attempt < 3) {
-      log(`API 触发限速，等待 65 秒后重试：${endpoint}`);
-      nextApiAt = Date.now() + 65000;
-      continue;
-    }
+    if (response.status === 429) throw new RateLimitError('freq control');
     if (!response.ok) throw new Error(`API ${response.status} ${response.statusText}`);
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('json')) throw new Error(`API 返回了非 JSON 内容：${contentType}`);
     const data = await response.json();
     const message = String(data?.base_resp?.err_msg || data?.message || '');
+    if (isRateLimited(message)) throw new RateLimitError(message);
     if (/invalid session/i.test(message)) {
       if (attempt < 3) {
         log(`上游返回临时会话异常，等待后重试（${attempt}/3）：${endpoint}`);
@@ -536,10 +594,21 @@ async function setup() {
 async function check({ syncDashboard = true } = {}) {
   if (syncDashboard) await syncSourcesFromDashboard();
   const config = loadJson(configPath), rules = loadJson(rulesPath), auth = loadJson(authPath, {});
+  const state = loadJson(statePath, { seen: [], account_ids: {} });
+  const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const sources = configuredSources(config);
   if (!sources.length) {
     writeStatus({ result: '等待配置', details: ['尚未填写公众号名单，请编辑 sources.json。'] });
     throw new Error('尚未填写公众号名单。');
+  }
+  const cooldownUntil = Date.parse(state.rate_limit_cooldown_until || '');
+  if (!isWeweRss(config) && Number.isFinite(cooldownUntil) && cooldownUntil > Date.now()) {
+    const detail = `上游接口仍处于限流冷却期，将在 ${nowShanghai(new Date(cooldownUntil))} 后再试。`;
+    counts.failed = 1;
+    writeStatus({ result: '部分失败', details: [detail], counts });
+    log(detail);
+    process.exitCode = 2;
+    return;
   }
   if (isWeweRss(config)) {
     try {
@@ -554,11 +623,20 @@ async function check({ syncDashboard = true } = {}) {
     writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“首次设置.bat”。'] });
     throw new Error('尚未保存 X-Auth-Key。');
   }
-  if (!(await validateAuth(config.base_url, auth.auth_key, config))) {
-    writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
-    throw new Error('认证已过期，请重新运行“首次设置.bat”。');
+  try {
+    if (!(await validateAuth(config.base_url, auth.auth_key, config))) {
+      writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
+      throw new Error('认证已过期，请重新运行“首次设置.bat”。');
+    }
+  } catch (error) {
+    if (!(error instanceof RateLimitError)) throw error;
+    const detail = startRateLimitCooldown(state, error.message);
+    counts.failed = 1;
+    writeStatus({ result: '部分失败', details: [detail], counts });
+    log(detail);
+    process.exitCode = 2;
+    return;
   }
-  const state = loadJson(statePath, { seen: [], account_ids: {} });
   const provider = isWeweRss(config) ? 'wewe-rss' : 'mptext-api';
   if (state.article_provider !== provider) {
     state.account_ids = {};
@@ -567,7 +645,6 @@ async function check({ syncDashboard = true } = {}) {
   }
   const seen = new Set(state.seen || []);
   await initializeArticleStorage();
-  const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
   const earliest = Date.now() - (config.backfill_days || 7) * 86400000;
   for (const source of sources) {
     try {
@@ -608,6 +685,15 @@ async function check({ syncDashboard = true } = {}) {
       log(`检查完成 ${source.name}：发现 ${candidates.length} 篇未处理文章`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof RateLimitError) {
+        const detail = startRateLimitCooldown(state, message);
+        counts.failed = 1;
+        details.push(detail);
+        writeStatus({ result: '部分失败', details, counts });
+        log(detail);
+        process.exitCode = 2;
+        return;
+      }
       counts.failed++; details.push(`${source.name}：${message}`); log(`账号检查失败 ${source.name}｜${message}`);
     } finally {
       state.seen = [...seen].slice(-5000);
@@ -623,6 +709,7 @@ async function check({ syncDashboard = true } = {}) {
 }
 
 try {
+  if (['check', 'refresh-and-check', 'yangfan-history'].includes(command)) acquireRunLock();
   if (command === 'setup') await setup();
   else if (command === 'check') await check();
   else if (command === 'sync-sources') {
@@ -644,6 +731,7 @@ try {
   console.error(`\n运行失败：${error.message}`);
   process.exitCode = 1;
 } finally {
-  if (command === 'check' || command === 'yangfan-history') await publishDashboardSnapshot();
+  if (ownsRunLock && (command === 'check' || command === 'yangfan-history')) await publishDashboardSnapshot();
   await closeArticleStorage();
+  releaseRunLock();
 }
