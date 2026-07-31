@@ -19,6 +19,8 @@ const command = process.argv[2] || 'check';
 const apiIntervalMs = Number(process.env.WAM_API_INTERVAL_MS || 5000);
 const apiTimeoutMs = Number(process.env.WAM_API_TIMEOUT_MS || 30000);
 const rateLimitCooldownMs = Number(process.env.WAM_RATE_LIMIT_COOLDOWN_MS || 15 * 60 * 1000);
+const authExpectedLifetimeMs = 4 * 24 * 60 * 60 * 1000;
+const authReminderMs = 24 * 60 * 60 * 1000;
 const runLockPath = path.join(runtimeDir, 'monitor.lock');
 let nextApiAt = 0;
 let ownsRunLock = false;
@@ -104,6 +106,28 @@ function startRateLimitCooldown(state, reason) {
   saveJson(statePath, state);
   const localTime = nowShanghai(new Date(until));
   return `\u4e0a\u6e38\u63a5\u53e3\u89e6\u53d1\u9650\u6d41\uff08${reason}\uff09\uff0c\u5df2\u505c\u6b62\u672c\u8f6e\u83b7\u53d6\uff0c\u5c06\u5728 ${localTime} \u540e\u518d\u8bd5\u3002`;
+}
+
+function saveAuthKey(authKey) {
+  const savedAt = new Date();
+  saveJson(authPath, {
+    auth_key: authKey,
+    saved_at: savedAt.toISOString(),
+    expires_at: new Date(savedAt.getTime() + authExpectedLifetimeMs).toISOString(),
+  });
+}
+
+function authExpiryNotice(auth) {
+  const explicitExpiry = Date.parse(auth?.expires_at || '');
+  const savedAt = Date.parse(auth?.saved_at || '');
+  const expiresAt = Number.isFinite(explicitExpiry)
+    ? explicitExpiry
+    : Number.isFinite(savedAt) ? savedAt + authExpectedLifetimeMs : Number.NaN;
+  if (!Number.isFinite(expiresAt)) return '';
+  const remaining = expiresAt - Date.now();
+  if (remaining > authReminderMs) return '';
+  if (remaining <= 0) return 'X-Auth-Key 预计已过期，请双击“重新授权.bat”完成重新登录。';
+  return `X-Auth-Key 预计将在 ${nowShanghai(new Date(expiresAt))} 过期，请提前双击“重新授权.bat”更新。`;
 }
 
 function dashboardSyncConfig() {
@@ -210,7 +234,7 @@ function writeStatus({ result, details = [], counts = {} }) {
   const config = loadJson(configPath, {});
   const authNote = isWeweRss(config)
     ? '当前使用 WeWe RSS 获取公众号文章。请保持 WeWe RSS 本地服务处于运行状态。'
-    : '密钥有效期为扫码登录后的 4 天。若显示“认证过期”，双击 `首次设置.bat` 重新登录并粘贴新密钥。';
+    : '密钥有效期约为扫码登录后的 4 天。若显示“认证过期”，双击 `重新授权.bat` 更新密钥。';
   const lines = [
     '# 公众号监测状态', '', `- 最近检查：${nowShanghai()}`, `- 状态：${result}`,
     `- 新增 AI 文章：${counts.ai || 0} 篇`, `- 新增政策文章：${counts.policy || 0} 篇`,
@@ -501,8 +525,8 @@ async function fetchYangfanHistory() {
   const auth = loadJson(authPath, {});
   await initializeArticleStorage();
   const source = { name: '洋帆中心', fakeid: '' };
-  if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请重新运行“首次设置.bat”。');
-  if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请重新运行“首次设置.bat”。');
+  if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请运行“重新授权.bat”。');
+  if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请运行“重新授权.bat”。');
 
   const resolved = await resolveAccount(config.base_url, source, auth.auth_key, config);
   let begin = 0;
@@ -587,8 +611,24 @@ async function setup() {
   if (!authKey) throw new Error('没有输入密钥，设置未修改。');
   process.stdout.write('正在验证密钥…');
   if (!(await validateAuth(config.base_url, authKey, config))) throw new Error('密钥无效或已过期，请重新扫码登录。');
-  saveJson(authPath, { auth_key: authKey, saved_at: new Date().toISOString() });
+  saveAuthKey(authKey);
   console.log('成功。密钥已保存，接下来可运行“立即检查.bat”。');
+}
+
+async function reauthorize() {
+  const config = loadJson(configPath);
+  if (isWeweRss(config)) {
+    console.log('当前使用 WeWe RSS，不需要 X-Auth-Key。');
+    return;
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const authKey = (await rl.question('请粘贴新的 X-Auth-Key：')).trim();
+  rl.close();
+  if (!authKey) throw new Error('没有输入 X-Auth-Key，原有密钥未修改。');
+  process.stdout.write('正在验证密钥…');
+  if (!(await validateAuth(config.base_url, authKey, config))) throw new Error('密钥无效或已过期，请重新扫码登录后再试。');
+  saveAuthKey(authKey);
+  console.log('成功。新密钥已保存，预计有效至 4 天后。');
 }
 
 async function check({ syncDashboard = true } = {}) {
@@ -596,6 +636,7 @@ async function check({ syncDashboard = true } = {}) {
   const config = loadJson(configPath), rules = loadJson(rulesPath), auth = loadJson(authPath, {});
   const state = loadJson(statePath, { seen: [], account_ids: {} });
   const counts = { ai: 0, policy: 0, filtered: 0, failed: 0 }, details = [];
+  let authNotice = '';
   const sources = configuredSources(config);
   if (!sources.length) {
     writeStatus({ result: '等待配置', details: ['尚未填写公众号名单，请编辑 sources.json。'] });
@@ -620,19 +661,25 @@ async function check({ syncDashboard = true } = {}) {
     }
   }
   if (!isWeweRss(config) && !auth.auth_key) {
-    writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“首次设置.bat”。'] });
+    writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“重新授权.bat”。'] });
     throw new Error('尚未保存 X-Auth-Key。');
+  }
+  authNotice = isWeweRss(config) ? '' : authExpiryNotice(auth);
+  if (authNotice) {
+    details.push(authNotice);
+    log(authNotice);
   }
   try {
     if (!(await validateAuth(config.base_url, auth.auth_key, config))) {
-      writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；官方登录会话有效期为 4 天。'] });
-      throw new Error('认证已过期，请重新运行“首次设置.bat”。');
+      writeStatus({ result: '认证过期', details: ['X-Auth-Key 已失效；请双击“重新授权.bat”更新。'] });
+      throw new Error('认证已过期，请运行“重新授权.bat”。');
     }
   } catch (error) {
     if (!(error instanceof RateLimitError)) throw error;
     const detail = startRateLimitCooldown(state, error.message);
     counts.failed = 1;
-    writeStatus({ result: '部分失败', details: [detail], counts });
+    details.push(detail);
+    writeStatus({ result: '部分失败', details, counts });
     log(detail);
     process.exitCode = 2;
     return;
@@ -702,7 +749,7 @@ async function check({ syncDashboard = true } = {}) {
     }
   }
   state.seen = [...seen].slice(-5000); state.last_check = new Date().toISOString(); saveJson(statePath, state);
-  const result = counts.failed ? '部分失败' : '运行正常';
+  const result = counts.failed ? '部分失败' : authNotice ? '即将过期' : '运行正常';
   writeStatus({ result, details, counts });
   log(`本轮完成：AI ${counts.ai}，政策 ${counts.policy}，过滤 ${counts.filtered}，失败 ${counts.failed}`);
   if (counts.failed) process.exitCode = 2;
@@ -711,6 +758,7 @@ async function check({ syncDashboard = true } = {}) {
 try {
   if (['check', 'refresh-and-check', 'yangfan-history'].includes(command)) acquireRunLock();
   if (command === 'setup') await setup();
+  else if (command === 'reauth') await reauthorize();
   else if (command === 'check') await check();
   else if (command === 'sync-sources') {
     await syncSourcesFromDashboard();
