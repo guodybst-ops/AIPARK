@@ -19,6 +19,10 @@ const command = process.argv[2] || 'check';
 const apiIntervalMs = Number(process.env.WAM_API_INTERVAL_MS || 5000);
 const apiTimeoutMs = Number(process.env.WAM_API_TIMEOUT_MS || 30000);
 const rateLimitCooldownMs = Number(process.env.WAM_RATE_LIMIT_COOLDOWN_MS || 15 * 60 * 1000);
+// The public historical-article endpoint allows roughly one request per minute.
+// Keep this separate from the normal monitoring cadence, which must stay responsive.
+const historyApiCooldownMs = Number(process.env.WAM_HISTORY_API_COOLDOWN_MS || 65 * 1000);
+const historyRateLimitRetryCount = Number(process.env.WAM_HISTORY_RATE_LIMIT_RETRIES || 5);
 const authExpectedLifetimeMs = 4 * 24 * 60 * 60 * 1000;
 const authReminderMs = 24 * 60 * 60 * 1000;
 const runLockPath = path.join(runtimeDir, 'monitor.lock');
@@ -532,10 +536,28 @@ async function fetchYangfanHistory() {
   let begin = 0;
   let discovered = 0;
   let saved = 0;
+  let rateLimitRetries = 0;
   const seen = new Set();
   log(`开始获取 ${resolved.nickname || source.name} 的全部历史文章`);
   while (true) {
-    const articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key, begin, config);
+    // Auth validation and account lookup also consume the upstream API quota.
+    // Pause before every history page so a full backfill does not trip freq control.
+    if (!isWeweRss(config)) {
+      log(`历史文章请求将等待 ${Math.ceil(historyApiCooldownMs / 1000)} 秒，避免触发上游限流（当前第 ${Math.floor(begin / 20) + 1} 页）`);
+      await sleep(historyApiCooldownMs);
+    }
+
+    let articles;
+    try {
+      articles = await fetchArticleList(config.base_url, resolved.fakeid, auth.auth_key, begin, config);
+      rateLimitRetries = 0;
+    } catch (error) {
+      if (!(error instanceof RateLimitError) || rateLimitRetries >= historyRateLimitRetryCount) throw error;
+      rateLimitRetries += 1;
+      log(`历史文章接口仍在限流，已保留已抓取内容；${Math.ceil(historyApiCooldownMs / 1000)} 秒后从第 ${Math.floor(begin / 20) + 1} 页继续（第 ${rateLimitRetries}/${historyRateLimitRetryCount} 次重试）`);
+      await sleep(historyApiCooldownMs);
+      continue;
+    }
     if (!articles.length) break;
     for (const article of articles) {
       const key = article.link || article.aid || `${article.title}-${article.create_time}`;
