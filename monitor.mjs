@@ -236,9 +236,11 @@ async function publishDashboardSnapshot() {
 
 function writeStatus({ result, details = [], counts = {} }) {
   const config = loadJson(configPath, {});
-  const authNote = isWeweRss(config)
-    ? '当前使用 WeWe RSS 获取公众号文章。请保持 WeWe RSS 本地服务处于运行状态。'
-    : '密钥有效期约为扫码登录后的 4 天。若显示“认证过期”，双击 `重新授权.bat` 更新密钥。';
+  const authNote = isWeMPRss(config)
+    ? '当前使用 WeRSS 获取公众号文章。请保持 WeRSS 本地服务运行，并在提示授权失效时重新扫码。'
+    : isWeweRss(config)
+      ? '当前使用 WeWe RSS 获取公众号文章。请保持 WeWe RSS 本地服务处于运行状态。'
+      : '密钥有效期约为扫码登录后的 4 天。若显示“认证过期”，双击 `重新授权.bat` 更新密钥。';
   const lines = [
     '# 公众号监测状态', '', `- 最近检查：${nowShanghai()}`, `- 状态：${result}`,
     `- 新增 AI 文章：${counts.ai || 0} 篇`, `- 新增政策文章：${counts.policy || 0} 篇`,
@@ -351,6 +353,132 @@ async function apiRequest(baseUrl, endpoint, authKey) {
 
 function isWeweRss(config) {
   return config.article_provider === 'wewe-rss';
+}
+
+function isWeMPRss(config) {
+  return config.article_provider === 'we-mp-rss';
+}
+
+function usesRssProvider(config) {
+  return isWeweRss(config) || isWeMPRss(config);
+}
+
+function weMPRssBaseUrl(config) {
+  return String(process.env.WAM_WE_MPRSS_URL || config.we_mprss_url || 'http://127.0.0.1:8001').replace(/\/$/, '');
+}
+
+function weMPRssCredentials() {
+  const auth = loadJson(authPath, {});
+  const accessKey = String(process.env.WAM_WE_MPRSS_ACCESS_KEY || auth?.we_mprss?.access_key || '').trim();
+  const secretKey = String(process.env.WAM_WE_MPRSS_SECRET_KEY || auth?.we_mprss?.secret_key || '').trim();
+  if (!accessKey || !secretKey) throw new Error('WeRSS 的 AIPARK 接口凭证尚未配置。');
+  return { accessKey, secretKey };
+}
+
+async function weMPRssRequest(config, endpoint, options = {}) {
+  const { accessKey, secretKey } = weMPRssCredentials();
+  let response;
+  try {
+    response = await fetch(`${weMPRssBaseUrl(config)}${endpoint}`, {
+      ...options,
+      headers: {
+        Authorization: `AK-SK ${accessKey}:${secretKey}`,
+        'User-Agent': 'AIPARK-WeChat-Monitor/1.0',
+        ...(options.body ? { 'content-type': 'application/json' } : {}),
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    throw new Error(`WeRSS 请求超时或无法连接：${error instanceof Error ? error.message : String(error)}`);
+  }
+  const text = await response.text();
+  let payload = null;
+  try { payload = text ? JSON.parse(text) : null; } catch { /* Keep the HTTP error below. */ }
+  if (!response.ok) throw new Error(`WeRSS ${response.status} ${payload?.message || payload?.detail || text.slice(0, 180) || response.statusText}`);
+  if (payload?.code !== undefined && Number(payload.code) !== 0) throw new Error(payload?.message || 'WeRSS 接口请求失败');
+  return payload?.data ?? payload;
+}
+
+async function weMPRssFeeds(config) {
+  const feeds = [];
+  for (let offset = 0; offset < 10000; offset += 100) {
+    const payload = await weMPRssRequest(config, `/api/v1/wx/mps?limit=100&offset=${offset}`);
+    const page = Array.isArray(payload?.list) ? payload.list : [];
+    feeds.push(...page);
+    if (page.length < 100) break;
+  }
+  return feeds;
+}
+
+async function validateWeMPRss(config) {
+  await weMPRssRequest(config, '/api/v1/wx/mps?limit=1&offset=0');
+  return true;
+}
+
+function weMPRssSearchId(item) {
+  return String(item?.faker_id || item?.fakeid || item?.mp_id || item?.id || '').trim();
+}
+
+function weMPRssSearchName(item) {
+  return String(item?.mp_name || item?.nickname || item?.name || '').trim();
+}
+
+async function syncWeMPRssSubscriptions(config) {
+  if (!isWeMPRss(config)) return;
+  const existing = new Set((await weMPRssFeeds(config)).map(feed => String(feed.mp_name || '').trim()));
+  let added = 0;
+  for (const source of configuredSources(config).filter(item => !existing.has(item.name))) {
+    let fakeid = String(source.fakeid || '').trim();
+    let candidate = null;
+    if (!fakeid) {
+      const searched = await weMPRssRequest(config, `/api/v1/wx/mps/search/${encodeURIComponent(source.name)}?limit=10&offset=0`);
+      const matches = Array.isArray(searched?.list) ? searched.list : [];
+      candidate = matches.find(item => weMPRssSearchName(item) === source.name) || matches[0] || null;
+      fakeid = weMPRssSearchId(candidate);
+    }
+    if (!fakeid) throw new Error(`${source.name}：WeRSS 未能确认公众号身份，请先完成 WeRSS 微信扫码授权。`);
+    await weMPRssRequest(config, '/api/v1/wx/mps', {
+      method: 'POST',
+      body: JSON.stringify({
+        mp_name: source.name,
+        mp_id: fakeid,
+        avatar: String(candidate?.avatar || candidate?.round_head_img || ''),
+        mp_intro: String(candidate?.signature || candidate?.intro || ''),
+      }),
+    });
+    log(`已同步 WeRSS 订阅：${source.name}`);
+    added += 1;
+    await sleep(1200);
+  }
+  return added;
+}
+
+async function refreshWeMPRssSubscriptions(config, state = null) {
+  if (!isWeMPRss(config)) return;
+  const names = new Set(configuredSources(config).map(source => source.name));
+  const targets = (await weMPRssFeeds(config)).filter(feed => names.has(feed.mp_name));
+  if (!targets.length) return;
+
+  // The upstream returns "freq control" when many accounts are forced at once.
+  // Rotate one manual refresh per AIPARK run and let WeRSS's own job queue do the rest.
+  const refreshState = state || loadJson(statePath, {});
+  const index = Math.max(0, Number(refreshState.we_mprss_refresh_cursor || 0)) % targets.length;
+  const feed = targets[index];
+  await weMPRssRequest(config, `/api/v1/wx/mps/update/${encodeURIComponent(feed.id)}?start_page=0&end_page=1`);
+  refreshState.we_mprss_refresh_cursor = (index + 1) % targets.length;
+  if (!state) saveJson(statePath, refreshState);
+  log(`已请求 WeRSS 更新：${feed.mp_name}（其余来源由 WeRSS 队列按节奏处理）`);
+}
+
+async function syncProviderSubscriptions(config) {
+  if (isWeMPRss(config)) return syncWeMPRssSubscriptions(config);
+  return syncWeweSubscriptions(config);
+}
+
+async function refreshProviderSubscriptions(config, state = null) {
+  if (isWeMPRss(config)) return refreshWeMPRssSubscriptions(config, state);
+  return refreshWeweSubscriptions(config);
 }
 
 function weweBaseUrl(config) {
@@ -484,7 +612,21 @@ function normalizeWeweArticle(item) {
   };
 }
 
+function normalizeWeMPRssArticle(item) {
+  const link = String(item.url || '');
+  return {
+    aid: String(item.id || link),
+    title: cleanTitle(item.title),
+    digest: String(item.description || item.summary || '').slice(0, 500),
+    link,
+    create_time: Number(item.publish_time || Math.floor(Date.now() / 1000)),
+    cached_body: String(item.content || ''),
+    we_mprss_id: String(item.id || ''),
+  };
+}
+
 async function validateAuth(baseUrl, authKey, config) {
+  if (isWeMPRss(config)) return validateWeMPRss(config);
   if (isWeweRss(config)) {
     await weweRequest(config, '/feeds/');
     return true;
@@ -494,6 +636,12 @@ async function validateAuth(baseUrl, authKey, config) {
 }
 
 async function resolveAccount(baseUrl, source, authKey, config) {
+  if (isWeMPRss(config)) {
+    const feeds = await weMPRssFeeds(config);
+    const exact = feeds.find(item => item.mp_name === source.name);
+    if (!exact) throw new Error(`WeRSS 缺少订阅：${source.name}`);
+    return { fakeid: exact.id, nickname: exact.mp_name };
+  }
   if (isWeweRss(config)) {
     const feeds = await weweRequest(config, '/feeds/');
     const exact = feeds.find(item => item.name === source.name);
@@ -512,6 +660,10 @@ async function resolveAccount(baseUrl, source, authKey, config) {
 }
 
 async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
+  if (isWeMPRss(config)) {
+    const data = await weMPRssRequest(config, `/api/v1/wx/articles?mp_id=${encodeURIComponent(fakeid)}&limit=20&offset=${begin}`);
+    return (data?.list || []).map(normalizeWeMPRssArticle);
+  }
   if (isWeweRss(config)) {
     const page = Math.floor(begin / 20) + 1;
     // Read the feed index first. Full-text mode may fetch every article body in
@@ -524,12 +676,24 @@ async function fetchArticleList(baseUrl, fakeid, authKey, begin = 0, config) {
   return data.articles || [];
 }
 
+async function fetchTrackedArticleBody(article, config) {
+  if (isWeMPRss(config)) {
+    if (article.cached_body) return htmlToMarkdown(article.cached_body);
+    if (!article.we_mprss_id) throw new Error('WeRSS 文章缺少内部编号，无法读取正文。');
+    const detail = await weMPRssRequest(config, `/api/v1/wx/articles/${encodeURIComponent(article.we_mprss_id)}`);
+    const body = htmlToMarkdown(String(detail?.content || detail?.content_html || detail?.content_text || ''));
+    if (body.length < 20) throw new Error('WeRSS 尚未获取到这篇文章的正文。');
+    return body;
+  }
+  return fetchArticleBody(article.link, article.cached_body);
+}
+
 async function fetchYangfanHistory() {
   const config = loadJson(configPath);
   const auth = loadJson(authPath, {});
   await initializeArticleStorage();
   const source = { name: '洋帆中心', fakeid: '' };
-  if (!isWeweRss(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请运行“重新授权.bat”。');
+  if (!usesRssProvider(config) && !auth.auth_key) throw new Error('尚未保存 X-Auth-Key，请运行“重新授权.bat”。');
   if (!(await validateAuth(config.base_url, auth.auth_key, config))) throw new Error('认证已过期，请运行“重新授权.bat”。');
 
   const resolved = await resolveAccount(config.base_url, source, auth.auth_key, config);
@@ -542,7 +706,7 @@ async function fetchYangfanHistory() {
   while (true) {
     // Auth validation and account lookup also consume the upstream API quota.
     // Pause before every history page so a full backfill does not trip freq control.
-    if (!isWeweRss(config)) {
+    if (!usesRssProvider(config)) {
       log(`历史文章请求将等待 ${Math.ceil(historyApiCooldownMs / 1000)} 秒，避免触发上游限流（当前第 ${Math.floor(begin / 20) + 1} 页）`);
       await sleep(historyApiCooldownMs);
     }
@@ -565,7 +729,7 @@ async function fetchYangfanHistory() {
       seen.add(key);
       discovered += 1;
       let body;
-      try { body = await fetchArticleBody(article.link, article.cached_body); }
+      try { body = await fetchTrackedArticleBody(article, config); }
       catch (error) { body = fallbackBody(article, error); }
       const id = crypto.createHash('sha256').update(key).digest('hex').slice(0, 12);
       const record = capturedArticle({
@@ -607,9 +771,9 @@ function fallbackBody(article, error) {
 
 async function setup() {
   const config = loadJson(configPath), rules = loadJson(rulesPath);
-  if (isWeweRss(config)) {
+  if (usesRssProvider(config)) {
     await validateAuth(config.base_url, '', config);
-    console.log('WeWe RSS 服务连接正常，无需填写 X-Auth-Key。');
+    console.log('RSS 服务连接正常，无需填写 X-Auth-Key。');
     return;
   }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -639,8 +803,8 @@ async function setup() {
 
 async function reauthorize() {
   const config = loadJson(configPath);
-  if (isWeweRss(config)) {
-    console.log('当前使用 WeWe RSS，不需要 X-Auth-Key。');
+  if (usesRssProvider(config)) {
+    console.log('当前使用 RSS 服务，不需要 X-Auth-Key。');
     return;
   }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -653,7 +817,7 @@ async function reauthorize() {
   console.log('成功。新密钥已保存，预计有效至 4 天后。');
 }
 
-async function check({ syncDashboard = true } = {}) {
+async function check({ syncDashboard = true, skipProviderRefresh = false } = {}) {
   if (syncDashboard) await syncSourcesFromDashboard();
   const config = loadJson(configPath), rules = loadJson(rulesPath), auth = loadJson(authPath, {});
   const state = loadJson(statePath, { seen: [], account_ids: {} });
@@ -665,7 +829,7 @@ async function check({ syncDashboard = true } = {}) {
     throw new Error('尚未填写公众号名单。');
   }
   const cooldownUntil = Date.parse(state.rate_limit_cooldown_until || '');
-  if (!isWeweRss(config) && Number.isFinite(cooldownUntil) && cooldownUntil > Date.now()) {
+  if (!usesRssProvider(config) && Number.isFinite(cooldownUntil) && cooldownUntil > Date.now()) {
     const detail = `上游接口仍处于限流冷却期，将在 ${nowShanghai(new Date(cooldownUntil))} 后再试。`;
     counts.failed = 1;
     writeStatus({ result: '部分失败', details: [detail], counts });
@@ -682,11 +846,20 @@ async function check({ syncDashboard = true } = {}) {
       throw error;
     }
   }
-  if (!isWeweRss(config) && !auth.auth_key) {
+  if (isWeMPRss(config)) {
+    try {
+      await validateWeMPRss(config);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      writeStatus({ result: '等待 WeRSS 配置', details: [message] });
+      throw error;
+    }
+  }
+  if (!usesRssProvider(config) && !auth.auth_key) {
     writeStatus({ result: '等待登录', details: ['尚未保存 X-Auth-Key，请双击“重新授权.bat”。'] });
     throw new Error('尚未保存 X-Auth-Key。');
   }
-  authNotice = isWeweRss(config) ? '' : authExpiryNotice(auth);
+  authNotice = usesRssProvider(config) ? '' : authExpiryNotice(auth);
   if (authNotice) {
     details.push(authNotice);
     log(authNotice);
@@ -706,7 +879,23 @@ async function check({ syncDashboard = true } = {}) {
     process.exitCode = 2;
     return;
   }
-  const provider = isWeweRss(config) ? 'wewe-rss' : 'mptext-api';
+  if (isWeMPRss(config)) {
+    try {
+      const added = await syncWeMPRssSubscriptions(config);
+      if (added || skipProviderRefresh) log('WeRSS 订阅刚完成首次同步，等待其内部抓取队列完成后再读取文章。');
+      else await refreshWeMPRssSubscriptions(config, state);
+      await sleep(2500);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      counts.failed = 1;
+      details.push(`WeRSS：${message}`);
+      writeStatus({ result: '等待 WeRSS 授权', details, counts });
+      log(`WeRSS 同步失败｜${message}`);
+      process.exitCode = 2;
+      return;
+    }
+  }
+  const provider = isWeMPRss(config) ? 'we-mp-rss' : isWeweRss(config) ? 'wewe-rss' : 'mptext-api';
   if (state.article_provider !== provider) {
     state.account_ids = {};
     state.article_provider = provider;
@@ -726,7 +915,7 @@ async function check({ syncDashboard = true } = {}) {
         try {
           let body;
           try {
-            body = await fetchArticleBody(article.link, article.cached_body);
+            body = await fetchTrackedArticleBody(article, config);
           } catch (error) {
             body = fallbackBody(article, error);
           }
@@ -784,14 +973,14 @@ try {
   else if (command === 'check') await check();
   else if (command === 'sync-sources') {
     await syncSourcesFromDashboard();
-    await syncWeweSubscriptions(loadJson(configPath));
+    await syncProviderSubscriptions(loadJson(configPath));
   }
   else if (command === 'refresh-and-check') {
     await syncSourcesFromDashboard();
     const config = loadJson(configPath);
-    await syncWeweSubscriptions(config);
-    await refreshWeweSubscriptions(config);
-    await check({ syncDashboard: false });
+    const added = await syncProviderSubscriptions(config);
+    if (!added) await refreshProviderSubscriptions(config);
+    await check({ syncDashboard: false, skipProviderRefresh: Boolean(added) });
   }
   else if (command === 'yangfan-history') await fetchYangfanHistory();
   else if (command === 'publish') await publishDashboardSnapshot();

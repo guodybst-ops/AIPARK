@@ -1,7 +1,9 @@
 {
-  "article_provider": "mptext-api",
+  "article_provider": "we-mp-rss",
   "wewe_rss_url": "http://127.0.0.1:4000",
   "wewe_rss_container": "aipark-wewe-rss",
+  "we_mprss_url": "http://127.0.0.1:8001",
+  "we_mprss_container": "aipark-we-mp-rss",
   "base_url": "https://down.mptext.top",
   "backfill_days": 7,
   "poll_interval_hours": 1,
