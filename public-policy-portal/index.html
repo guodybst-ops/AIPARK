@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FoxPolicy 园区政策公开查询平台">
+  <title>FoxPolicy｜园区政策中心</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header" data-site-header>
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="FoxPolicy 首页"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M8 13.5 15.5 7l3 6h5L27.5 7 35 13.5v11c0 6.2-6.3 10.2-14 12.5-7.7-2.3-14-6.3-14-12.5z"/><path class="brand-mark-line" d="m14 19 7 10 7-10-7 4z"/></svg></span><span class="brand-copy"><strong>FoxPolicy</strong><small>园区政策智能服务平台</small></span></a>
+      <button class="menu-button" type="button" aria-label="打开导航" aria-expanded="false" data-menu-button><span></span><span></span><span></span></button>
+      <nav class="main-nav" aria-label="主导航" data-main-nav><a class="active" href="index.html">首页</a><a href="policy-center.html">政策中心</a></nav>
+      <div class="header-actions"><a class="button button-small" href="policy-center.html">查看政策</a></div>
+    </div>
+  </header>
+
+  <main id="main" data-home>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-grid" aria-hidden="true"></div>
+      <div class="container hero-layout">
+        <div class="hero-content">
+          <div class="eyebrow"><span></span>AIPARK POLICY INTELLIGENCE</div>
+          <h1 id="hero-title">园区政策<br><em>一站查询</em></h1>
+          <p class="hero-lead">汇集 AIPARK 持续监测的政策文章，按最新发布时间更新，支持标题、来源和正文检索。</p>
+          <form class="hero-search" data-hero-search>
+            <label class="sr-only" for="hero-keyword">搜索政策关键词</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+            <input id="hero-keyword" name="keyword" type="search" placeholder="搜索政策标题、来源或正文" autocomplete="off">
+            <button type="submit">搜索政策 <span aria-hidden="true">→</span></button>
+          </form>
+          <dl class="hero-stats" aria-label="政策数据概览">
+            <div><dt><strong data-policy-total>0</strong><span>篇</span></dt><dd>已收录政策文章</dd></div>
+            <div><dt><strong data-policy-source-total>0</strong><span>个</span></dt><dd>政策发布来源</dd></div>
+          </dl>
+        </div>
+        <div class="hero-visual" aria-label="最新政策列表">
+          <div class="dashboard-card">
+            <div class="dashboard-head"><div><span class="dashboard-kicker">最新政策更新</span><strong>来自 AIPARK 政策监测</strong></div><span class="live-pill"><i></i>实时读取</span></div>
+            <div class="mini-policy-list" data-home-latest><p class="loading-copy">正在读取最新政策…</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section policies-section" aria-labelledby="featured-title">
+      <div class="container">
+        <div class="section-heading split-heading"><div><span class="section-kicker">POLICY SPOTLIGHT</span><h2 id="featured-title">最新收录政策</h2><p>以下内容由 AIPARK 公众号监测系统自动同步。</p></div><a class="arrow-link" href="policy-center.html">查看全部政策 <span>→</span></a></div>
+        <div class="policy-grid" data-featured-policy-list><p class="loading-copy">正在读取政策文章…</p></div>
+      </div>
+    </section>
+
+    <section class="trust-section" aria-labelledby="trust-title">
+      <div class="container trust-layout"><div class="trust-copy"><span class="section-kicker light">PUBLIC POLICY LIBRARY</span><h2 id="trust-title">每一篇政策，都可追溯来源</h2><p>公开页面仅展示政策文章及其来源、发布时间和完整正文；AIPARK 的公众号管理、抓取记录和其他后台数据不会对外公开。</p></div><dl class="trust-stats"><div><dt><strong data-policy-source-total>0</strong><span>个</span></dt><dd>政策发布来源</dd></div><div><dt><strong data-policy-total>0</strong><span>篇</span></dt><dd>已收录政策</dd></div></dl></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="container footer-bottom"><span>© 2026 FoxPolicy. 政策数据由 AIPARK 监测系统同步。</span><span>政策来源可追溯</span></div></footer>
+  <div class="toast" role="status" aria-live="polite" data-toast></div>
+  <script src="app.js"></script>
+</body>
+</html>

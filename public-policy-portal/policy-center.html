@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FoxPolicy 政策中心">
+  <title>政策中心｜FoxPolicy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header" data-site-header>
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="FoxPolicy 首页"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M8 13.5 15.5 7l3 6h5L27.5 7 35 13.5v11c0 6.2-6.3 10.2-14 12.5-7.7-2.3-14-6.3-14-12.5z"/><path class="brand-mark-line" d="m14 19 7 10 7-10-7 4z"/></svg></span><span class="brand-copy"><strong>FoxPolicy</strong><small>园区政策智能服务平台</small></span></a>
+      <button class="menu-button" type="button" aria-label="打开导航" aria-expanded="false" data-menu-button><span></span><span></span><span></span></button>
+      <nav class="main-nav" aria-label="主导航" data-main-nav><a href="index.html">首页</a><a class="active" href="policy-center.html">政策中心</a></nav>
+      <div class="header-actions"><a class="button button-small" href="policy-center.html">查看政策</a></div>
+    </div>
+  </header>
+
+  <main id="main" class="policy-center-page">
+    <section class="page-banner" aria-labelledby="page-title"><div class="page-banner-grid" aria-hidden="true"></div><div class="container page-banner-inner"><div><div class="eyebrow"><span></span>POLICY DATABASE</div><h1 id="page-title">政策中心</h1><p>全部文章来自 AIPARK 公众号政策监测，按发布时间由新到旧排列。</p></div><div class="banner-metric"><span>已收录</span><strong data-policy-total>0</strong><small>篇政策文章</small></div></div></section>
+    <section class="policy-workspace" aria-label="政策检索与筛选"><div class="container">
+      <form class="center-search" data-policy-search><div class="center-search-input"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><label class="sr-only" for="policy-keyword">搜索政策</label><input id="policy-keyword" name="keyword" type="search" placeholder="输入政策名称、发布来源或正文关键词" autocomplete="off"><button type="submit">搜索</button></div></form>
+      <div class="workspace-layout">
+        <aside class="filter-panel" aria-label="政策筛选条件" data-filter-panel><div class="filter-panel-head"><strong>筛选条件</strong><button type="button" data-clear-filters>清空</button></div><div data-filter-options><p class="loading-copy">正在读取筛选项…</p></div></aside>
+        <div class="policy-results"><div class="results-toolbar"><div><strong>全部政策</strong><span>共 <b data-result-count>0</b> 条结果</span></div><div class="toolbar-actions"><label>排序 <select data-sort><option value="date">最新发布</option><option value="source">发布来源</option></select></label></div></div><div class="active-filters" data-active-filters hidden></div><div class="center-policy-list" data-policy-list><p class="loading-copy">正在读取政策文章…</p></div><div class="empty-state" data-empty-state hidden><h2>没有找到符合条件的政策</h2><p>请减少筛选条件，或使用更宽泛的关键词。</p><button type="button" data-reset-empty>清空筛选条件</button></div><nav class="pagination" aria-label="政策列表分页" data-pagination hidden></nav></div>
+      </div>
+    </div></section>
+  </main>
+  <footer class="site-footer compact-footer"><div class="container footer-bottom"><span>© 2026 FoxPolicy. 政策数据由 AIPARK 监测系统同步。</span><span>政策来源可追溯</span></div></footer>
+  <div class="toast" role="status" aria-live="polite" data-toast></div>
+  <script src="app.js"></script><script src="policy-center.js"></script>
+</body>
+</html>
