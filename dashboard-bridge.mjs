@@ -11,6 +11,8 @@ const allowedOrigins = new Set([
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'https://aipark-wechat-monitor.guodybst.workers.dev',
+  'https://fox-policy.online',
+  'https://www.fox-policy.online',
   ...String(process.env.WAM_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
 ]);
 let activeRun = null;

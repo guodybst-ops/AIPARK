@@ -64,7 +64,10 @@ type View = "overview" | "aiArticles" | "policyArticles" | "sources" | "rules" |
 const PAGE_SIZE = 20;
 const ARTICLE_ACTIONS_KEY = "wechat-monitor-article-actions";
 const OWN_ACCOUNTS_KEY = "wechat-monitor-own-accounts";
-const LOCAL_MONITOR_URL = "http://127.0.0.1:3031";
+const LOCAL_MONITOR_URL =
+  typeof window === "undefined" || ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+    ? "http://127.0.0.1:3031"
+    : "https://api.fox-policy.online";
 
 const navigation: readonly { view: View; href: string; label: string; icon: string }[] = [
   { view: "overview", href: "/", label: "数据看板", icon: "01" },
