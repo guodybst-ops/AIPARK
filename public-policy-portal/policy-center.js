@@ -1,3 +1,4 @@
+(() => {
 const searchForm = document.querySelector('[data-policy-search]');
 const keywordInput = document.querySelector('#policy-keyword');
 const list = document.querySelector('[data-policy-list]');
@@ -114,3 +115,4 @@ document.querySelector('[data-clear-filters]')?.addEventListener('click', resetF
 document.querySelector('[data-reset-empty]')?.addEventListener('click', resetFilters);
 
 loadPolicies(initialQuery).catch(() => { list.innerHTML = '<p class="loading-copy">政策数据暂时无法读取，请稍后刷新。</p>'; });
+})();
