@@ -3,78 +3,210 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="FoxPolicy 园区政策公开查询平台">
-  <title>FoxPolicy｜园区政策中心</title>
+  <meta name="description" content="FoxPolicy 面向写字楼与产业园区的政策聚合与智能匹配平台。">
+  <title>FoxPolicy｜智慧园区，政策直达</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
+
   <header class="site-header" data-site-header>
     <div class="container header-inner">
-      <a class="brand" href="index.html" aria-label="FoxPolicy 首页"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M8 13.5 15.5 7l3 6h5L27.5 7 35 13.5v11c0 6.2-6.3 10.2-14 12.5-7.7-2.3-14-6.3-14-12.5z"/><path class="brand-mark-line" d="m14 19 7 10 7-10-7 4z"/></svg></span><span class="brand-copy"><strong>FoxPolicy</strong><small>园区政策智能服务平台</small></span></a>
-      <button class="menu-button" type="button" aria-label="打开导航" aria-expanded="false" data-menu-button><span></span><span></span><span></span></button>
-      <nav class="main-nav" aria-label="主导航" data-main-nav><a class="active" href="index.html">首页</a><a href="policy-center.html">政策中心</a></nav>
-      <div class="header-actions"><a class="button button-small" href="policy-center.html">查看政策</a></div>
+      <a class="brand" href="index.html" aria-label="FoxPolicy 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 42 42" role="img">
+            <path d="M8 13.5 15.5 7l3 6h5L27.5 7 35 13.5v11c0 6.2-6.3 10.2-14 12.5-7.7-2.3-14-6.3-14-12.5z"/>
+            <path class="brand-mark-line" d="m14 19 7 10 7-10-7 4z"/>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <strong>FoxPolicy</strong>
+          <small>园区政策智能服务平台</small>
+        </span>
+      </a>
+
+      <button class="menu-button" type="button" aria-label="打开导航" aria-expanded="false" data-menu-button>
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="main-nav" aria-label="主导航" data-main-nav>
+        <a class="active" href="index.html">首页</a>
+        <a href="policy-center.html">政策中心</a>
+        <a href="enterprise-service.html" data-future-page>企业服务</a>
+        <a href="application-tracker.html" data-future-page>申报管理</a>
+        <a href="about.html" data-future-page>关于我们</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="text-button" type="button" data-coming-soon>园区管理端</button>
+        <button class="button button-small" type="button" data-coming-soon>企业工作台</button>
+      </div>
     </div>
   </header>
 
   <main id="main" data-home>
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-grid" aria-hidden="true"></div>
+      <div class="hero-glow hero-glow-one" aria-hidden="true"></div>
+      <div class="hero-glow hero-glow-two" aria-hidden="true"></div>
       <div class="container hero-layout">
         <div class="hero-content">
-          <div class="eyebrow"><span></span>AIPARK POLICY INTELLIGENCE</div>
-          <h1 id="hero-title">园区政策<br><em>一站查询</em></h1>
-          <p class="hero-lead">汇集 AIPARK 持续监测的政策文章，按最新发布时间更新，支持标题、来源和正文检索。</p>
+          <div class="eyebrow"><span></span>AI 驱动的园区政策服务</div>
+          <h1 id="hero-title">智慧园区<br><em>政策直达</em></h1>
+          <p class="hero-lead">聚合权威政策源，读懂企业真实需求。让企业从“人找政策”，走向“政策找人”。</p>
+
           <form class="hero-search" data-hero-search>
             <label class="sr-only" for="hero-keyword">搜索政策关键词</label>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-            <input id="hero-keyword" name="keyword" type="search" placeholder="搜索政策标题、来源或正文" autocomplete="off">
+            <input id="hero-keyword" name="keyword" type="search" placeholder="搜索政策关键词，如“专精特新”“研发补助”" autocomplete="off">
             <button type="submit">搜索政策 <span aria-hidden="true">→</span></button>
           </form>
-          <dl class="hero-stats" aria-label="政策数据概览">
-            <div><dt><strong data-policy-total>0</strong><span>篇</span></dt><dd>已收录政策文章</dd></div>
-            <div><dt><strong data-policy-source-total>0</strong><span>个</span></dt><dd>政策发布来源</dd></div>
+
+          <div class="quick-search" aria-label="热门搜索">
+            <span>热门：</span>
+            <button type="button" data-keyword="专精特新">专精特新</button>
+            <button type="button" data-keyword="人才补贴">人才补贴</button>
+            <button type="button" data-keyword="研发费用">研发费用</button>
+          </div>
+
+          <dl class="hero-stats" aria-label="平台关键数据">
+            <div><dt><strong data-count="3286">0</strong><span>+</span></dt><dd>累计收录政策</dd></div>
+            <div><dt><strong data-count="1260">0</strong><span>+</span></dt><dd>服务园区企业</dd></div>
+            <div><dt><strong data-count="92">0</strong><span>%</span></dt><dd>企业匹配成功率</dd></div>
           </dl>
         </div>
-        <div class="hero-visual" aria-label="最新政策列表">
+
+        <div class="hero-visual" aria-label="企业政策智能匹配示意">
+          <div class="visual-orbit orbit-one"></div>
+          <div class="visual-orbit orbit-two"></div>
           <div class="dashboard-card">
-            <div class="dashboard-head"><div><span class="dashboard-kicker">最新政策更新</span><strong>来自 AIPARK 政策监测</strong></div><span class="live-pill"><i></i>实时读取</span></div>
-            <div class="mini-policy-list" data-home-latest><p class="loading-copy">正在读取最新政策…</p></div>
+            <div class="dashboard-head">
+              <div>
+                <span class="dashboard-kicker">企业政策画像</span>
+                <strong>杭州云启科技有限公司</strong>
+              </div>
+              <span class="live-pill"><i></i>实时匹配</span>
+            </div>
+            <div class="match-overview">
+              <div class="match-ring" style="--score: 92"><strong>92<small>%</small></strong><span>综合匹配度</span></div>
+              <div class="match-copy">
+                <span>发现高匹配政策</span>
+                <strong>12 项</strong>
+                <small>其中 3 项将在 30 天内截止</small>
+              </div>
+            </div>
+            <div class="mini-policy-list">
+              <article>
+                <span class="policy-icon amber" aria-hidden="true">¥</span>
+                <div><strong>杭州市研发投入补助</strong><small>资金扶持 · 09月30日截止</small></div>
+                <b>96%</b>
+              </article>
+              <article>
+                <span class="policy-icon blue" aria-hidden="true">◇</span>
+                <div><strong>省级专精特新企业认定</strong><small>资质认定 · 10月18日截止</small></div>
+                <b>91%</b>
+              </article>
+              <article>
+                <span class="policy-icon cyan" aria-hidden="true">人</span>
+                <div><strong>高层次人才项目支持</strong><small>人才政策 · 长期有效</small></div>
+                <b>86%</b>
+              </article>
+            </div>
           </div>
+          <div class="floating-note note-top"><span>✓</span><div><small>所属行业</small><strong>高度匹配</strong></div></div>
+          <div class="floating-note note-bottom"><span>↗</span><div><small>本周新增</small><strong>28 条政策</strong></div></div>
         </div>
       </div>
     </section>
 
     <section class="section policies-section" aria-labelledby="featured-title">
       <div class="container">
-        <div class="section-heading split-heading"><div><span class="section-kicker">POLICY SPOTLIGHT</span><h2 id="featured-title">最新收录政策</h2><p>以下内容由 AIPARK 公众号监测系统自动同步。</p></div><a class="arrow-link" href="policy-center.html">查看全部政策 <span>→</span></a></div>
-        <div class="policy-grid" data-featured-policy-list><p class="loading-copy">正在读取政策文章…</p></div>
+        <div class="section-heading split-heading">
+          <div>
+            <span class="section-kicker">POLICY SPOTLIGHT</span>
+            <h2 id="featured-title">精选政策，抢先掌握</h2>
+            <p>实时聚合国家、省、市、区各级权威政策，重要机会不错过。</p>
+          </div>
+          <a class="arrow-link" href="policy-center.html">查看全部政策 <span>→</span></a>
+        </div>
+
+        <div class="policy-grid">
+          <article class="policy-card featured-policy">
+            <div class="card-topline"><span class="tag tag-amber">重点推荐</span><span class="policy-level">杭州市 · 资金扶持</span></div>
+            <h3><a href="policy-detail.html" data-future-page>关于组织申报2026年度杭州市企业研发投入补助的通知</a></h3>
+            <p>支持企业持续加大研发投入，对符合条件的研发费用给予最高 200 万元补助。</p>
+            <div class="policy-tags"><span>科技企业</span><span>研发投入</span><span>资金补助</span></div>
+            <footer><span>杭州市科学技术局</span><time datetime="2026-07-28">2026.07.28</time></footer>
+          </article>
+
+          <article class="policy-card">
+            <div class="card-topline"><span class="tag tag-blue">资质认定</span><span class="policy-level">浙江省</span></div>
+            <h3><a href="policy-detail.html" data-future-page>2026年度省级专精特新中小企业申报工作启动</a></h3>
+            <p>聚焦细分市场、创新能力强、成长性好的优质中小企业。</p>
+            <div class="policy-tags"><span>中小企业</span><span>专精特新</span></div>
+            <footer><span>浙江省经信厅</span><time datetime="2026-07-25">2026.07.25</time></footer>
+          </article>
+
+          <article class="policy-card">
+            <div class="card-topline"><span class="tag tag-cyan">人才政策</span><span class="policy-level">余杭区</span></div>
+            <h3><a href="policy-detail.html" data-future-page>余杭区高层次人才创新创业项目支持办法</a></h3>
+            <p>面向符合条件的创新创业人才，提供项目资助与配套服务。</p>
+            <div class="policy-tags"><span>人才引进</span><span>创业支持</span></div>
+            <footer><span>余杭区人才办</span><time datetime="2026-07-20">2026.07.20</time></footer>
+          </article>
+        </div>
       </div>
     </section>
 
     <section class="section services-section" aria-labelledby="services-title">
       <div class="container">
-        <div class="section-heading centered-heading"><span class="section-kicker">ONE-STOP SERVICE</span><h2 id="services-title">从政策发现到申报，完整保留在一个门户</h2><p>先用公开政策库完成检索与阅读，再逐步使用企业服务、工作台和申报管理功能。</p></div>
+        <div class="section-heading centered-heading">
+          <span class="section-kicker">ONE-STOP SERVICE</span>
+          <h2 id="services-title">从政策发现到申报，全程更高效</h2>
+          <p>围绕园区企业政策服务全流程，建立可查、可配、可管、可跟踪的数字化闭环。</p>
+        </div>
         <div class="service-grid">
-          <a class="service-card" href="policy-center.html"><span class="service-number">01</span><span class="service-icon">⌕</span><h3>政策智能收录</h3><p>持续同步公众号政策文章，支持来源、标题和正文查询。</p><b>进入政策中心 →</b></a>
-          <a class="service-card highlighted" href="enterprise-service.html"><span class="service-number">02</span><span class="service-icon">◎</span><h3>企业精准匹配</h3><p>录入企业基本信息，为后续政策匹配建立企业画像。</p><b>查看企业服务 →</b></a>
-          <a class="service-card" href="enterprise-dashboard.html"><span class="service-number">03</span><span class="service-icon">▦</span><h3>企业数据管理</h3><p>集中展示企业画像、关键指标与可关注的政策机会。</p><b>进入企业工作台 →</b></a>
-          <a class="service-card" href="application-tracker.html"><span class="service-number">04</span><span class="service-icon">✓</span><h3>申报进度跟踪</h3><p>按阶段查看申报事项与关键时间节点。</p><b>查看申报管理 →</b></a>
+          <a class="service-card" href="policy-center.html"><span class="service-number">01</span><span class="service-icon">⌁</span><h3>政策智能收录</h3><p>聚合多级政府政策源，持续更新、来源可溯。</p><b>了解更多 →</b></a>
+          <a class="service-card highlighted" href="enterprise-service.html" data-future-page><span class="service-number">02</span><span class="service-icon">◎</span><h3>企业精准匹配</h3><p>基于企业画像自动评分，清晰解释每个匹配点。</p><b>开始匹配 →</b></a>
+          <a class="service-card" href="enterprise-dashboard.html" data-future-page><span class="service-number">03</span><span class="service-icon">▦</span><h3>企业数据管理</h3><p>结构化沉淀企业经营与资质数据，完整度一目了然。</p><b>管理数据 →</b></a>
+          <a class="service-card" href="application-tracker.html" data-future-page><span class="service-number">04</span><span class="service-icon">✓</span><h3>申报进度跟踪</h3><p>用阶段看板管理申报项目，把握关键截止节点。</p><b>查看进度 →</b></a>
         </div>
       </div>
     </section>
 
     <section class="trust-section" aria-labelledby="trust-title">
-      <div class="container trust-layout"><div class="trust-copy"><span class="section-kicker light">PUBLIC POLICY LIBRARY</span><h2 id="trust-title">每一篇政策，都可追溯来源</h2><p>公开页面仅展示政策文章及其来源、发布时间和完整正文；AIPARK 的公众号管理、抓取记录和其他后台数据不会对外公开。</p></div><dl class="trust-stats"><div><dt><strong data-policy-source-total>0</strong><span>个</span></dt><dd>政策发布来源</dd></div><div><dt><strong data-policy-total>0</strong><span>篇</span></dt><dd>已收录政策</dd></div></dl></div>
+      <div class="container trust-layout">
+        <div class="trust-copy">
+          <span class="section-kicker light">TRUSTED POLICY DATA</span>
+          <h2 id="trust-title">每一条政策，都有据可查</h2>
+          <p>聚合权威来源，保留原文入口与发布日期；用透明匹配规则，让每一次推荐都看得懂、信得过。</p>
+          <div class="trust-points"><span>✓ 官方来源可溯</span><span>✓ 匹配依据透明</span><span>✓ 申报过程可跟踪</span></div>
+        </div>
+        <dl class="trust-stats">
+          <div><dt><strong data-count="68">0</strong><span>个</span></dt><dd>覆盖政策来源</dd></div>
+          <div><dt><strong data-count="3286">0</strong><span>条</span></dt><dd>已收录政策</dd></div>
+          <div><dt><strong data-count="1260">0</strong><span>家</span></dt><dd>服务园区企业</dd></div>
+          <div><dt><strong data-count="8640">0</strong><span>次</span></dt><dd>累计智能推荐</dd></div>
+        </dl>
+      </div>
     </section>
 
     <section class="cta-section" aria-labelledby="cta-title">
-      <div class="container cta-card"><div><span class="section-kicker">START EXPLORING</span><h2 id="cta-title">从一篇政策开始，找到下一项发展机会</h2><p>查看最新政策、搜索正文内容，或继续进入企业服务与申报管理页面。</p></div><a class="button button-large" href="policy-center.html">浏览政策中心 <span>→</span></a></div>
+      <div class="container cta-card">
+        <div><span class="section-kicker">START MATCHING</span><h2 id="cta-title">找到适合企业的下一项政策</h2><p>完善企业画像，立即获取有依据、可行动的政策推荐。</p></div>
+        <button class="button button-large" type="button" data-coming-soon>免费获取政策推荐 <span>→</span></button>
+      </div>
     </section>
   </main>
 
-  <footer class="site-footer"><div class="container footer-bottom"><span>© 2026 FoxPolicy. 政策数据由 AIPARK 监测系统同步。</span><span>政策来源可追溯</span></div></footer>
+  <footer class="site-footer">
+    <div class="container footer-main">
+      <div class="footer-brand"><a class="brand brand-light" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M8 13.5 15.5 7l3 6h5L27.5 7 35 13.5v11c0 6.2-6.3 10.2-14 12.5-7.7-2.3-14-6.3-14-12.5z"/><path class="brand-mark-line" d="m14 19 7 10 7-10-7 4z"/></svg></span><span class="brand-copy"><strong>FoxPolicy</strong><small>园区政策智能服务平台</small></span></a><p>让园区政策服务更智能，让企业发展机会更可达。</p></div>
+      <div class="footer-links"><div><strong>平台服务</strong><a href="policy-center.html">政策中心</a><a href="enterprise-service.html" data-future-page>智能匹配</a><a href="application-tracker.html" data-future-page>申报管理</a></div><div><strong>帮助支持</strong><a href="about.html" data-future-page>关于我们</a><a href="about.html#contact" data-future-page>联系我们</a><button type="button" data-coming-soon>使用帮助</button></div></div>
+    </div>
+    <div class="container footer-bottom"><span>© 2026 FoxPolicy. 本页面为产品原型，政策数据仅供演示。</span><span>隐私政策 · 服务条款</span></div>
+  </footer>
+
   <div class="toast" role="status" aria-live="polite" data-toast></div>
   <script src="app.js"></script>
 </body>
