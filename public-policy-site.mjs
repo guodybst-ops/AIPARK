@@ -14,10 +14,18 @@ const staticFiles = new Map([
   ['/index.html', 'index.html'],
   ['/policy-center.html', 'policy-center.html'],
   ['/policy-detail.html', 'policy-detail.html'],
+  ['/enterprise-service.html', 'enterprise-service.html'],
+  ['/enterprise-dashboard.html', 'enterprise-dashboard.html'],
+  ['/application-tracker.html', 'application-tracker.html'],
+  ['/admin-console.html', 'admin-console.html'],
+  ['/about.html', 'about.html'],
   ['/styles.css', 'styles.css'],
   ['/app.js', 'app.js'],
   ['/policy-center.js', 'policy-center.js'],
   ['/policy-detail.js', 'policy-detail.js'],
+  ['/enterprise-dashboard.js', 'enterprise-dashboard.js'],
+  ['/application-tracker.js', 'application-tracker.js'],
+  ['/admin-console.js', 'admin-console.js'],
 ]);
 
 const contentTypes = {

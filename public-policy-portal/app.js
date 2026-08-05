@@ -2,6 +2,16 @@ document.documentElement.classList.add('js-ready');
 
 const menuButton = document.querySelector('[data-menu-button]');
 const mainNav = document.querySelector('[data-main-nav]');
+const toast = document.querySelector('[data-toast]');
+let toastTimer;
+
+function showToast(message) {
+  if (!toast) return;
+  window.clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.classList.add('show');
+  toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2600);
+}
 
 menuButton?.addEventListener('click', () => {
   const isOpen = menuButton.getAttribute('aria-expanded') === 'true';
